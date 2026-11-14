@@ -47,7 +47,7 @@ import java.time.ZoneId
 @Composable
 fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions: ReminderActions,
                quickText: String, onQuickText: (String) -> Unit, permissionTick: Int, onFixPermissions: () -> Unit, onProfile: () -> Unit = {},
-               onGroups: () -> Unit = {}) {
+               onGroups: () -> Unit = {}, onFinance: () -> Unit = {}) {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -99,6 +99,8 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                             label = { Text(t("🔥 ${n(g.facts.streak)} روز پشت سر هم", "🔥 ${g.facts.streak}-day streak")) })
                     }
                 }
+                // money (when turned on in Settings): the 💰 button opens the month's income and expense
+                if (remember(Finance.tick) { Finance.enabled(context) }) FilledTonalIconButton(onClick = onFinance) { Text("💰", fontSize = 20.sp) }
                 // groups (when turned on): a small door to them; the home screen stays yours
                 val groups by Groups.state.collectAsState()
                 if (remember(groups.tick) { Groups.enabled(context) }) FilledTonalIconButton(onClick = onGroups) {

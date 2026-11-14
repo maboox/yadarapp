@@ -418,6 +418,7 @@ Action objects:
 - {"type":"note_create","title":"...","body":"..."} when the user asks to write/save a note (یادداشت، نوت); not a reminder unless they want to be reminded
 - {"type":"note_update","id":<N id number>, ...} to change a note, with any of: "title"; "append":"<lines to add>"; "check":["item",...] / "uncheck":[...] / "remove":[...] to tick, untick or delete list items (give the item text); "body":"<full new text>" only to rewrite the whole note
 - {"type":"note_delete","id":<N id number>}
+${Finance.promptActions(context)}
 "show" lists existing items to display as cards when answering a question (what do I have next week, do I have a work meeting, whose birthday is next, what did I write about X):
 - {"type":"reminder","id":<id>,"at":"<ISO local date-time of the relevant occurrence, optional>"}
 - {"type":"note","id":<N id number>}
@@ -489,6 +490,7 @@ User: $text"""
                         if (after != before) actions += AssistantAction.NoteUpdate(before, after.copy(updatedAt = System.currentTimeMillis()))
                     }
                     "note_delete" -> notes[noteId(a)]?.let { actions += AssistantAction.NoteDelete(it) }
+                    "expense", "income" -> if (Finance.enabled(context)) Finance.draftFrom(context, a, text, zone)?.let { actions += AssistantAction.ExpenseCreate(it) }
                 }
             }
         }

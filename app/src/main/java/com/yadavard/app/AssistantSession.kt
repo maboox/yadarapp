@@ -36,6 +36,8 @@ object AssistantSession {
         val message: String = "",
         /** Quick answers when the assistant asked something; tapping one (or answering by voice) continues. */
         val choices: List<String> = emptyList(),
+        /** Money entries just saved, so "Undo" can take them back for a few seconds. */
+        val undo: List<Txn> = emptyList(),
     ) {
         /** The assistant is waiting for the user's answer to a question. */
         val asking: Boolean get() = stage == Stage.RESULT && actions.isEmpty() &&
@@ -125,8 +127,8 @@ object AssistantSession {
         val remaining = _state.value.actions.filter { a -> list.none { it === a } }
         _state.value = _state.value.copy(actions = remaining)
         scope.launch {
-            withContext(Dispatchers.IO) { Assistant.apply(app, list, spoken) }
-            if (remaining.isEmpty()) finishWith(Assistant.summary(list))
+            val money = withContext(Dispatchers.IO) { Assistant.apply(app, list, spoken) }
+            if (remaining.isEmpty()) finishWith(Assistant.summary(list), money)
         }
     }
 
@@ -140,6 +142,19 @@ object AssistantSession {
     fun edit(context: Context, action: AssistantAction) {
         val app = context.applicationContext
         val others = _state.value.actions.filter { it !== action }
+        if (action is AssistantAction.ExpenseCreate) {
+            val draft = Finance.toJson(action.txn).toString()
+            scope.launch {
+                withContext(Dispatchers.IO) { Assistant.apply(app, others, spoken) }
+                dismiss()
+                app.startActivity(Intent(app, MainActivity::class.java).apply {
+                    this.action = WidgetCommands.EXPENSE
+                    putExtra(WidgetCommands.EXTRA_EXPENSE, draft)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                })
+            }
+            return
+        }
         val (original, draft) = when (action) {
             is AssistantAction.Update -> action.before to action.after
             is AssistantAction.Create -> null to action.draft
@@ -152,10 +167,19 @@ object AssistantSession {
         }
     }
 
-    private suspend fun finishWith(message: String) {
-        _state.value = _state.value.copy(stage = Stage.DONE, message = message, actions = emptyList())
-        delay(1_800)
+    private suspend fun finishWith(message: String, money: List<Txn> = emptyList()) {
+        _state.value = _state.value.copy(stage = Stage.DONE, message = message, actions = emptyList(), undo = money)
+        // money entries stay a little longer so a wrong one can be taken back
+        delay(if (money.isEmpty()) 1_800 else 6_000)
         if (_state.value.stage == Stage.DONE) dismiss()
+    }
+
+    /** Takes back the money entries that were just saved. */
+    fun undoMoney(context: Context) {
+        val app = context.applicationContext
+        val list = _state.value.undo
+        dismiss()
+        scope.launch { withContext(Dispatchers.IO) { list.forEach { Finance.delete(app, it) } } }
     }
 
     fun dismiss() {

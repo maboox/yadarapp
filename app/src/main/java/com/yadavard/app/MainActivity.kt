@@ -218,6 +218,9 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
     var packImport by remember { mutableStateOf<Packs.Pack?>(null) }
 
     var showGroups by rememberSaveable { mutableStateOf(false) }
+    var showFinance by rememberSaveable { mutableStateOf(false) }
+    // an entry the assistant proposed, to correct in the money screen
+    var financeDraft by remember { mutableStateOf<Txn?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         permissionTick++; vm.refresh()
         // the cloud copy and the groups catch up whenever the app is opened
@@ -279,6 +282,10 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
             WidgetCommands.NEW_NOTE -> { tab = Tab.NOTES; noteEditor = Note(title = "") }
             WidgetCommands.BUY -> { tab = Tab.SETTINGS; Account.buyRequested.value = true }
             WidgetCommands.GROUPS -> { tab = Tab.HOME; showGroups = true }
+            WidgetCommands.EXPENSE -> {
+                val draft = c.getStringExtra(WidgetCommands.EXTRA_EXPENSE)?.let { runCatching { Finance.fromJson(org.json.JSONObject(it)) }.getOrNull() }
+                tab = Tab.HOME; financeDraft = draft; showFinance = true
+            }
             WidgetCommands.OPEN_NOTE -> {
                 val id = c.getLongExtra(WidgetCommands.EXTRA_ID, 0)
                 tab = Tab.NOTES
@@ -399,7 +406,8 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { current ->
                 when (current) {
                     Tab.HOME -> HomeScreen(items, now, padding, actions, quickText, { quickText = it }, permissionTick,
-                        onFixPermissions = { tab = Tab.SETTINGS }, onProfile = { tab = Tab.PROFILE }, onGroups = { showGroups = true })
+                        onFixPermissions = { tab = Tab.SETTINGS }, onProfile = { tab = Tab.PROFILE }, onGroups = { showGroups = true },
+                        onFinance = { financeDraft = null; showFinance = true })
                     Tab.CALENDAR -> CalendarScreen(items, now, padding, calendarDay, { calendarDay = it }, actions)
                     Tab.NOTES -> NotesScreen(notes, padding, onOpen = { noteEditor = it ?: Note(title = "") },
                         onPin = { vm.saveNote(it.copy(pinned = !it.pinned)) }, onDelete = { vm.deleteNote(it) },
@@ -501,6 +509,10 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                 })
         }
         packImport?.let { pack -> PackImportDialog(pack) { packImport = null } }
+        // money opens over the home screen too
+        AnimatedVisibility(showFinance, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
+            FinanceScreen(financeDraft, onClose = { showFinance = false; financeDraft = null })
+        }
         // the groups open over the home screen; the editor (for a group's reminder) opens over them
         AnimatedVisibility(showGroups, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
             GroupsScreen(onClose = { showGroups = false }, onEdit = { editor = it }, actions = actions)

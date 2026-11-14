@@ -17,6 +17,8 @@ sealed class AssistantAction {
     data class NoteCreate(val note: Note) : AssistantAction()
     data class NoteUpdate(val before: Note, val after: Note) : AssistantAction()
     data class NoteDelete(val note: Note) : AssistantAction()
+    /** Income or expense reported by voice or text (money is turned on in Settings). */
+    data class ExpenseCreate(val txn: Txn) : AssistantAction()
 
     /** A one-time reminder whose time already passed cannot be saved as is. */
     fun needsFix(now: Long): Boolean = when (this) {
@@ -78,6 +80,7 @@ object Assistant {
             append("ACTIVE REMINDERS (id | title | next due | flags):\n")
             if (active.isEmpty()) append("(none)\n") else active.forEach { append(line(it)).append('\n') }
             if (done.isNotEmpty()) { append("RECENTLY COMPLETED:\n"); done.forEach { append(line(it)).append('\n') } }
+            append(Finance.contextLine(context))
             append("AGENDA FOR THE NEXT 15 DAYS (daily/hourly routines are omitted here; they happen every day at their time):\n").append(agenda.ifBlank { "(empty)\n" })
             val notes = Repo.notes(context).take(60)
             append("NOTES (id | title | last edited | text):\n")
@@ -152,8 +155,9 @@ object Assistant {
     }
 
     /** Applies confirmed actions. Runs on a background thread. [voice]: the request was spoken (for the missions). */
-    fun apply(context: Context, actions: List<AssistantAction>, voice: Boolean = false) {
+    fun apply(context: Context, actions: List<AssistantAction>, voice: Boolean = false): List<Txn> {
         val now = System.currentTimeMillis()
+        val savedMoney = mutableListOf<Txn>()
         actions.forEach { a ->
             when (a) {
                 is AssistantAction.Create -> Repo.save(context, a.draft).also { if (voice && a.draft.id == 0L) Game.markVoice(context, it.id) }
@@ -164,6 +168,7 @@ object Assistant {
                 is AssistantAction.NoteCreate -> Repo.saveNote(context, a.note)
                 is AssistantAction.NoteUpdate -> Repo.saveNote(context, a.after)
                 is AssistantAction.NoteDelete -> Repo.deleteNote(context, a.note.id)
+                is AssistantAction.ExpenseCreate -> savedMoney += Finance.save(context, a.txn)
                 is AssistantAction.Postpone -> {
                     val r = Repo.get(context, a.target.id) ?: return@forEach
                     if (r.pendingAt > 0) Repo.snooze(context, r.id, a.minutes)
@@ -174,13 +179,16 @@ object Assistant {
                 }
             }
         }
+        return savedMoney
     }
 
     fun summary(actions: List<AssistantAction>): String {
         val created = actions.count { it is AssistantAction.Create }
+        val money = actions.count { it is AssistantAction.ExpenseCreate }
         val other = actions.size - created
         return when {
             actions.isEmpty() -> ""
+            money == actions.size -> if (money == 1) t("ثبت شد ✓", "Saved ✓") else t("${n(money)} مورد ثبت شد ✓", "$money entries saved ✓")
             other == 0 && created == 1 -> t("یادآوری ثبت شد ✓", "Reminder saved ✓")
             other == 0 -> t("${n(created)} یادآوری ثبت شد ✓", "$created reminders saved ✓")
             else -> t("${n(actions.size)} تغییر انجام شد ✓", "${actions.size} changes applied ✓")

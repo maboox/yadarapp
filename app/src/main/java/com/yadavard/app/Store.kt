@@ -15,13 +15,13 @@ import java.time.ZoneId
  * Local SQLite storage. Version 5 replaced the older schema; version 6 adds "missed" counters and the
  * outcome history in place, keeping every row.
  */
-class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db", null, 8) {
-    override fun onCreate(db: SQLiteDatabase) { createTable(db); createHistory(db); createNotes(db); addSyncColumns(db) }
+class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db", null, 9) {
+    override fun onCreate(db: SQLiteDatabase) { createTable(db); createHistory(db); createNotes(db); addSyncColumns(db); createTxns(db) }
 
     // Safety net: the statistics table must exist whatever path the database took to get here.
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
-        if (!db.isReadOnly) runCatching { createHistory(db); createNotes(db); createGone(db) }
+        if (!db.isReadOnly) runCatching { createHistory(db); createNotes(db); createGone(db); createTxns(db) }
     }
 
     /** 7 → 8: what cloud sync and groups need; every existing row gets its own stable id. */
@@ -40,6 +40,15 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
         db.execSQL("UPDATE reminders SET updated_at = created_at WHERE updated_at = 0")
         db.execSQL("UPDATE notes SET uid = lower(hex(randomblob(16))) WHERE uid = ''")
         createGone(db)
+    }
+
+    /** Money: one row per entry of income or expense (9: new). */
+    private fun createTxns(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL DEFAULT '', amount INTEGER NOT NULL, income INTEGER NOT NULL DEFAULT 0,
+            category TEXT NOT NULL DEFAULT 'other', note TEXT NOT NULL DEFAULT '', happened_at INTEGER NOT NULL,
+            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS txn_time ON transactions(happened_at)")
     }
 
     /** Reminders and notes deleted here that the cloud copy still has to hear about. */
@@ -88,6 +97,7 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             createHistory(db)
             createNotes(db)
             addSyncColumns(db)
+            createTxns(db)
             return
         }
         // Older versions (1-4) all used a "reminders" table with a subset of these columns.
@@ -246,6 +256,46 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() }?.let { gone(it, "note") }
         }
         writableDatabase.delete("notes", "id=?", arrayOf(id.toString()))
+    }
+
+    // ---------------- money ----------------
+
+    /** Saves [t0]; [touch] marks it changed now (so cloud sync sends it), a copy from the cloud keeps its own time. */
+    @Synchronized
+    fun saveTxn(t0: Txn, touch: Boolean = true): Txn {
+        val t = t0.copy(uid = t0.uid.ifEmpty { newUid() }, updatedAt = if (touch) System.currentTimeMillis() else t0.updatedAt)
+        val v = ContentValues().apply {
+            put("uid", t.uid); put("amount", t.amount); put("income", if (t.income) 1 else 0); put("category", t.category)
+            put("note", t.note); put("happened_at", t.at); put("created_at", t.createdAt); put("updated_at", t.updatedAt)
+        }
+        val db = writableDatabase
+        if (t.id == 0L) return t.copy(id = db.insertOrThrow("transactions", null, v))
+        if (db.update("transactions", v, "id=?", arrayOf(t.id.toString())) == 0) db.insertOrThrow("transactions", null, v.apply { put("id", t.id) })
+        return t
+    }
+
+    @Synchronized
+    fun deleteTxn(id: Long) {
+        readableDatabase.query("transactions", arrayOf("uid"), "id=?", arrayOf(id.toString()), null, null, null).use { c ->
+            if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() }?.let { gone(it, "txn") }
+        }
+        writableDatabase.delete("transactions", "id=?", arrayOf(id.toString()))
+    }
+
+    private fun readTxn(c: Cursor) = Txn(id = c.getLong(c.getColumnIndexOrThrow("id")), uid = c.getString(c.getColumnIndexOrThrow("uid")),
+        amount = c.getLong(c.getColumnIndexOrThrow("amount")), income = c.getInt(c.getColumnIndexOrThrow("income")) == 1,
+        category = c.getString(c.getColumnIndexOrThrow("category")), note = c.getString(c.getColumnIndexOrThrow("note")),
+        at = c.getLong(c.getColumnIndexOrThrow("happened_at")), createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")),
+        updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")))
+
+    /** Entries that happened in [from, to), newest first. */
+    fun txns(from: Long = 0, to: Long = Long.MAX_VALUE): List<Txn> = readableDatabase.query("transactions", null,
+        "happened_at >= ? AND happened_at < ?", arrayOf(from.toString(), to.toString()), null, null, "happened_at DESC, id DESC").use { c ->
+        buildList { while (c.moveToNext()) add(readTxn(c)) }
+    }
+
+    fun txnByUid(uid: String): Txn? = readableDatabase.query("transactions", null, "uid=?", arrayOf(uid), null, null, null).use { c ->
+        if (c.moveToFirst()) readTxn(c) else null
     }
 
     fun notes(): List<Note> = readableDatabase.query("notes", null, null, null, null, null, "pinned DESC, updated_at DESC").use { c ->
@@ -468,7 +518,8 @@ object Backup {
         if (android.os.Build.VERSION.SDK_INT < 29) return
         val items = Repo.all(context)
         val notes = Repo.notes(context)
-        if (items.isEmpty() && notes.isEmpty()) return // never replace a good backup with an empty one
+        val money = Finance.everything(context)
+        if (items.isEmpty() && notes.isEmpty() && money.isEmpty()) return // never replace a good backup with an empty one
         val resolver = context.contentResolver
         val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val dir = android.os.Environment.DIRECTORY_DOWNLOADS + "/Yadar/"
@@ -484,11 +535,13 @@ object Backup {
         val uri = existing ?: resolver.insert(collection, ContentValues().apply {
             put(column, name); put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json"); put(pathColumn, dir)
         }) ?: return
-        resolver.openOutputStream(uri, "wt")?.use { it.write(export(items, notes).toByteArray()) }
+        resolver.openOutputStream(uri, "wt")?.use { it.write(export(items, notes, money, Finance.exportCategories(context)).toByteArray()) }
     }
 
-    fun export(items: List<Reminder>, notes: List<Note> = emptyList()): String = JSONObject().put("app", "yadar").put("schema", 2)
+    fun export(items: List<Reminder>, notes: List<Note> = emptyList(), money: List<Txn> = emptyList(), moneyCategories: JSONArray = JSONArray()): String = JSONObject().put("app", "yadar").put("schema", 2)
         .put("exportedAt", System.currentTimeMillis())
+        .put("transactions", JSONArray().apply { money.forEach { put(Finance.toJson(it)) } })
+        .put("moneyCategories", moneyCategories)
         .put("notes", JSONArray().apply {
             notes.forEach { n -> put(JSONObject().put("title", n.title).put("body", n.body).put("color", n.color)
                 .put("pinned", n.pinned).put("createdAt", n.createdAt).put("updatedAt", n.updatedAt)) }
@@ -515,6 +568,16 @@ object Backup {
         val array = root.getJSONArray("reminders")
         require(array.length() <= 20_000) { if (fa) "فایل بیش از حد بزرگ است" else "Backup is too large" }
         root.optJSONArray("categories")?.let { Categories.importJson(context, it) }
+        root.optJSONArray("moneyCategories")?.let { Finance.importCategories(context, it) }
+        root.optJSONArray("transactions")?.let { arr ->
+            val s = Repo.store(context)
+            val have = s.txns().map { Triple(it.at, it.amount, it.note) }.toMutableSet()
+            for (i in 0 until minOf(arr.length(), 50_000)) {
+                val tx = arr.optJSONObject(i)?.let { Finance.fromJson(it) } ?: continue
+                if (have.add(Triple(tx.at, tx.amount, tx.note))) s.saveTxn(tx)
+            }
+            Finance.bump()
+        }
         root.optJSONArray("notes")?.let { arr ->
             val have = Repo.notes(context).map { it.title to it.createdAt }.toSet()
             for (i in 0 until minOf(arr.length(), 5000)) {

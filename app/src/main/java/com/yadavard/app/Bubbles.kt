@@ -106,7 +106,12 @@ fun AssistantBubbles(state: AssistantSession.State, modifier: Modifier = Modifie
                 if (state.asking) AnswerBubble(state)
                 if (state.actions.isNotEmpty()) ActionBubbles(state.actions)
             }
-            AssistantSession.Stage.DONE -> StatusBubble(state.message, busy = false, icon = Icons.Rounded.CheckCircle)
+            AssistantSession.Stage.DONE -> {
+                StatusBubble(state.message, busy = false, icon = Icons.Rounded.CheckCircle)
+                if (state.undo.isNotEmpty()) BubbleSurface {
+                    TextButton(onClick = { AssistantSession.undoMoney(context) }) { Text(t("برگرداندن", "Undo")) }
+                }
+            }
             AssistantSession.Stage.ERROR -> ErrorBubble(state)
             AssistantSession.Stage.IDLE -> Unit
         }
@@ -306,6 +311,8 @@ private fun ActionBubble(a: AssistantAction, now: Long, onTouched: () -> Unit) {
         is AssistantAction.NoteCreate -> Triple(t("یادداشت جدید", "New note"), scheme.primary, Icons.Rounded.NoteAdd)
         is AssistantAction.NoteUpdate -> Triple(t("ویرایش یادداشت", "Edit note"), scheme.tertiary, Icons.Rounded.EditNote)
         is AssistantAction.NoteDelete -> Triple(t("حذف یادداشت", "Delete note"), scheme.error, Icons.Rounded.DeleteOutline)
+        is AssistantAction.ExpenseCreate -> if (a.txn.income) Triple(t("درآمد جدید", "New income"), scheme.secondary, Icons.Rounded.AddCircle)
+            else Triple(t("هزینهٔ جدید", "New expense"), scheme.error, Icons.Rounded.AddCircle)
     }
     val r: Reminder? = when (a) {
         is AssistantAction.Create -> a.draft
@@ -320,6 +327,7 @@ private fun ActionBubble(a: AssistantAction, now: Long, onTouched: () -> Unit) {
         is AssistantAction.NoteCreate -> a.note.title
         is AssistantAction.NoteUpdate -> a.after.title
         is AssistantAction.NoteDelete -> a.note.title
+        is AssistantAction.ExpenseCreate -> (if (a.txn.income) "+" else "−") + Money.format(a.txn.amount, AppDisplay.language == AppLanguage.FA) + t(" تومان", " toman")
         else -> ""
     }
     val zone = r?.zoneId ?: java.time.ZoneId.systemDefault()
@@ -329,6 +337,7 @@ private fun ActionBubble(a: AssistantAction, now: Long, onTouched: () -> Unit) {
                 is AssistantAction.NoteCreate -> a.note.body
                 is AssistantAction.NoteUpdate -> a.after.body
                 is AssistantAction.NoteDelete -> a.note.body
+                is AssistantAction.ExpenseCreate -> Finance.describe(context, a.txn)
                 else -> ""
             }
             if (text.isNotBlank()) add(text.replace('\n', ' ').take(140))
@@ -365,7 +374,7 @@ private fun ActionBubble(a: AssistantAction, now: Long, onTouched: () -> Unit) {
             if (lines.isNotEmpty()) Text(lines.joinToString(" • "), style = MaterialTheme.typography.bodySmall,
                 color = if (a.needsFix(now)) scheme.error else scheme.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, top = 2.dp))
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                if (a is AssistantAction.Create || a is AssistantAction.Update) OutlinedButton(onClick = { onTouched(); AssistantSession.edit(context, a) },
+                if (a is AssistantAction.Create || a is AssistantAction.Update || a is AssistantAction.ExpenseCreate) OutlinedButton(onClick = { onTouched(); AssistantSession.edit(context, a) },
                     contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.height(36.dp)) {
                     Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(t("اصلاح", "Edit"))
                 }

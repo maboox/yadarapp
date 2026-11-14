@@ -57,6 +57,7 @@ object UsageLog {
                 is AssistantAction.Postpone -> inc("postpone")
                 is AssistantAction.Delete -> inc("delete")
                 is AssistantAction.NoteCreate, is AssistantAction.NoteUpdate, is AssistantAction.NoteDelete -> inc("note")
+                is AssistantAction.ExpenseCreate -> inc("expense")
             }
         }
         if (question) inc("question")
@@ -73,6 +74,7 @@ object UsageLog {
             "postpone" -> t("$c تعویق", "$count postponed")
             "delete" -> t("$c حذف", "$count deleted")
             "note" -> t("$c کار روی یادداشت", "$count note change" + if (count > 1) "s" else "")
+            "expense" -> t("$c ثبت دخل و خرج", "$count money entr" + if (count > 1) "ies" else "y")
             "yadimo" -> t("خرید لوازم یادیمو", "Yadimo outfit")
             else -> t("پرسش و پاسخ", "question")
         }

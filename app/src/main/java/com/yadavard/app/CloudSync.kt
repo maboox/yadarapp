@@ -96,7 +96,7 @@ object CloudSync {
             p.edit().putLong("pull_since", res.optLong("now")).apply()
             if (!res.optBoolean("more")) break
         }
-        if (changed) Repo.changedQuietly(context)
+        if (changed) { Repo.changedQuietly(context); Finance.bump() }
     }
 
     /** Takes one item from the cloud when it is newer than the copy here. Returns whether anything changed. */
@@ -133,6 +133,18 @@ object CloudSync {
                     pinned = o.optBoolean("pinned"), createdAt = o.optLong("createdAt", updated), updatedAt = updated, uid = uid))
                 return true
             }
+            "txn" -> {
+                val local = store.txnByUid(uid)
+                if (local != null && local.updatedAt >= updated) return false
+                if (deleted) {
+                    if (local == null) return false
+                    store.deleteTxn(local.id); store.forgetGone(listOf(uid))
+                    return true
+                }
+                val t = Finance.fromJson(JSONObject(decrypt(key, it.getString("data")))) ?: return false
+                store.saveTxn(t.copy(id = local?.id ?: 0, uid = uid, updatedAt = updated), touch = false)
+                return true
+            }
             "categories" -> {
                 if (deleted || prefs(context).getLong("categories_at", 0) >= updated) return false
                 Categories.importJson(context, JSONArray(decrypt(key, it.getString("data"))))
@@ -152,6 +164,7 @@ object CloudSync {
         for (r in store.all()) if (r.updatedAt > since) out += item(r.uid, "reminder", r.updatedAt, encrypt(key, Backup.toJson(r).toString()))
         for (n in store.notes()) if (n.updatedAt > since) out += item(n.uid, "note", n.updatedAt, encrypt(key, JSONObject()
             .put("title", n.title).put("body", n.body).put("color", n.color).put("pinned", n.pinned).put("createdAt", n.createdAt).toString()))
+        for (t in store.txns()) if (t.updatedAt > since) out += item(t.uid, "txn", t.updatedAt, encrypt(key, Finance.toJson(t).toString()))
         val cats = Categories.exportJson().toString()
         if (cats != p.getString("categories_sent", null)) {
             out += item("categories", "categories", started, encrypt(key, cats))
