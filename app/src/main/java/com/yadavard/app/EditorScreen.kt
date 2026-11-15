@@ -51,7 +51,10 @@ fun EditorScreen(request: EditorRequest, onClose: () -> Unit, onSave: (Reminder)
 
     var title by remember { mutableStateOf(source?.title.orEmpty()) }
     var note by remember { mutableStateOf(source?.note.orEmpty()) }
-    var date by remember { mutableStateOf(initialLocal.toLocalDate()) }
+    // For a rule with an offset ("a week before …") the screen shows the date the rule names, not the alert's day.
+    var offset by remember { mutableIntStateOf(source?.offsetDays ?: 0) }
+    var cal by remember { mutableStateOf(source?.calendar ?: AppDisplay.calendar) }
+    var date by remember { mutableStateOf(initialLocal.toLocalDate().minusDays((source?.offsetDays ?: 0).toLong())) }
     var hour by remember { mutableIntStateOf(initialLocal.hour) }
     var minute by remember { mutableIntStateOf(initialLocal.minute) }
     var unit by remember { mutableStateOf(source?.unit ?: RepeatUnit.NONE) }
@@ -88,8 +91,9 @@ fun EditorScreen(request: EditorRequest, onClose: () -> Unit, onSave: (Reminder)
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (original == null && title.isBlank()) runCatching { titleFocus.requestFocus() } }
 
-    val cal = AppDisplay.calendar
     val dueAt = Dates.at(date, hour, minute, zone)
+    val isRule = unit == RepeatUnit.MONTHS || unit == RepeatUnit.YEARS
+    val shiftedAt = if (isRule && offset != 0) Dates.at(date.plusDays(offset.toLong()), hour, minute, zone) else dueAt
     val dayOfMonth = Dates.parts(date, cal).day
 
     fun build(): Reminder? {
@@ -97,9 +101,10 @@ fun EditorScreen(request: EditorRequest, onClose: () -> Unit, onSave: (Reminder)
         val base = original ?: request.draft?.takeIf { it.inGroup }?.copy(id = 0) ?: Reminder(title = "", firstAt = dueAt)
         val draft = base.copy(
             title = title.trim(), note = note.trim(), category = category, important = important, alertStyle = alert,
-            firstAt = dueAt, unit = unit, every = if (unit == RepeatUnit.NONE) 1 else interval,
+            firstAt = shiftedAt, unit = unit, every = if (unit == RepeatUnit.NONE) 1 else interval,
             weekdays = if (unit == RepeatUnit.WEEKS) weekdays else 0,
             monthDay = if (unit == RepeatUnit.MONTHS || unit == RepeatUnit.YEARS) monthDay else 0,
+            offsetDays = if (isRule) offset else 0,
             untilAt = if (unit == RepeatUnit.NONE || unit == RepeatUnit.AFTER_DONE_DAYS) null
                 else until?.let { Dates.at(it, 23, 59, zone) },
             leadMinutes = lead, nagMinutes = nag, zone = zone.id, calendar = cal,
@@ -112,7 +117,7 @@ fun EditorScreen(request: EditorRequest, onClose: () -> Unit, onSave: (Reminder)
         }
         return aligned
     }
-    val preview = remember(dueAt, unit, every, weekdays, monthDay, until, cal) {
+    val preview = remember(dueAt, unit, every, weekdays, monthDay, until, cal, offset) {
         if (unit == RepeatUnit.NONE || (every.toIntOrNull() ?: 0) !in 1..10_000) emptyList()
         else runCatching { build()?.let { Recurrence.preview(it, 4) }.orEmpty() }.getOrDefault(emptyList())
     }
@@ -180,6 +185,15 @@ fun EditorScreen(request: EditorRequest, onClose: () -> Unit, onSave: (Reminder)
                             if (dueAt > System.currentTimeMillis()) Dates.relative(dueAt, System.currentTimeMillis(), AppDisplay.language)
                             else t("گذشته", "passed"), Modifier.weight(1f)) { pickTime = true }
                     }
+                    Text(Dates.otherCalendars(date, cal, AppDisplay.language), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // The calendar the date belongs to: a Hijri date stays Hijri (and repeats on it) instead of being converted.
+                    Text(t("تقویم این تاریخ", "Calendar of this date"), style = MaterialTheme.typography.labelLarge)
+                    ChoiceChips(listOf(CalendarSystem.PERSIAN, CalendarSystem.GREGORIAN, CalendarSystem.HIJRI), cal,
+                        { Dates.calendarName(it, AppDisplay.language) }, { c ->
+                            cal = c
+                            if (monthDay > 0) monthDay = Dates.parts(date, c).day
+                        })
                     val today = LocalDate.now(zone)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         QuickChip(t("امروز", "Today"), date == today) { date = today }
@@ -247,7 +261,7 @@ fun EditorScreen(request: EditorRequest, onClose: () -> Unit, onSave: (Reminder)
                     }
                     if (unit == RepeatUnit.MONTHS) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(if (cal == CalendarSystem.PERSIAN) t("روز ماه شمسی:", "Day of Persian month:") else t("روز ماه میلادی:", "Day of month:"))
+                            Text(t("روز ماه ${Dates.calendarName(cal, AppDisplay.language)}:", "Day of the ${Dates.calendarName(cal, AppDisplay.language)} month:"))
                             OutlinedTextField(if (monthDay > 0) monthDay.toString() else if (monthDay == 0) dayOfMonth.toString() else "",
                                 { v -> monthDay = Dates.asciiDigits(v, 2).toIntOrNull()?.coerceIn(1, 31) ?: 0 },
                                 Modifier.width(80.dp), singleLine = true, enabled = monthDay != -1,
@@ -255,6 +269,12 @@ fun EditorScreen(request: EditorRequest, onClose: () -> Unit, onSave: (Reminder)
                             FilterChip(monthDay == -1, { monthDay = if (monthDay == -1) dayOfMonth else -1 }, { Text(t("آخر ماه", "Last day")) })
                         }
                         Hint(t("اگر ماهی آن روز را نداشت، آخرین روز همان ماه یادآوری می‌شود.", "Shorter months use their last day."))
+                    }
+                    if (isRule) {
+                        Text(t("یادآوری چند روز قبل یا بعد از این تاریخ", "Alert before or after this date"), style = MaterialTheme.typography.labelLarge)
+                        ChoiceChips((listOf(-30, -14, -7, -3, -1, 0, 1, 3) + offset).distinct().sorted(), offset, ::offsetLabel, { offset = it })
+                        if (offset != 0) Hint(t("هر سال (یا ماه) تاریخ را در تقویم ${Dates.calendarName(cal, AppDisplay.language)} پیدا می‌کنم و ${offsetLabel(offset)} یادآوری می‌کنم.",
+                            "Each time I find the date in the ${Dates.calendarName(cal, AppDisplay.language)} calendar and alert you ${offsetLabel(offset)}."))
                     }
                     if (unit != RepeatUnit.NONE && unit != RepeatUnit.AFTER_DONE_DAYS) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -362,12 +382,12 @@ fun EditorScreen(request: EditorRequest, onClose: () -> Unit, onSave: (Reminder)
         }
     }
 
-    if (pickDate) DatePickerSheet(date, t("انتخاب تاریخ", "Choose date"), LocalDate.now(zone), { pickDate = false }) {
+    if (pickDate) DatePickerSheet(date, t("انتخاب تاریخ", "Choose date"), LocalDate.now(zone), { pickDate = false }, cal) {
         if (monthDay > 0 && monthDay == dayOfMonth) monthDay = Dates.parts(it, cal).day
         if (unit == RepeatUnit.WEEKS && Integer.bitCount(weekdays) == 1) weekdays = 1 shl (it.dayOfWeek.value - 1)
         date = it; pickDate = false; error = null
     }
-    if (pickUntil) DatePickerSheet(until ?: date.plusMonths(1), t("پایان تکرار", "End repeat"), date, { pickUntil = false }) {
+    if (pickUntil) DatePickerSheet(until ?: date.plusMonths(1), t("پایان تکرار", "End repeat"), date, { pickUntil = false }, cal) {
         until = it; pickUntil = false
     }
     if (pickTime) TimePickerSheet(hour, minute, { pickTime = false }) { h, m -> hour = h; minute = m; pickTime = false; error = null }

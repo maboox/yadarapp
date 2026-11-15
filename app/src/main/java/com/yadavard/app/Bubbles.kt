@@ -51,16 +51,25 @@ fun VoiceCapture(onCancel: () -> Unit, onSend: (File) -> Unit, modifier: Modifie
         }
         if (!sending) { sending = true; recorder.stop()?.let(onSend) ?: onCancel() }
     }
-    val scale by animateFloatAsState(1f + level * 0.7f, label = "level")
-    val scheme = MaterialTheme.colorScheme
     // Yadimo flies up from behind the pill and sits on its edge; the pill is drawn after it, so it covers Yadimo's
     // feet. It floats above the pill without taking room, so neither Yadimo nor its bubble moves anything else.
     val yadimo = rememberYadimoEnabled()
     Box(modifier) {
-    if (yadimo) Box(Modifier.align(Alignment.TopCenter).floatAboveCenter(overlap = 30.dp)) { YadimoGreeting() }
-    Surface(shape = RoundedCornerShape(40.dp), color = scheme.surfaceContainerHigh, shadowElevation = 10.dp) {
+        if (yadimo) Box(Modifier.align(Alignment.TopCenter).floatAboveCenter(overlap = 30.dp)) { YadimoGreeting() }
+        RecordPill(seconds, level, error,
+            onCancel = { recorder.discard(); onCancel() },
+            onSend = { if (!sending) { sending = true; val f = recorder.stop(); if (f != null) onSend(f) else onCancel() } })
+    }
+}
+
+/** The pill itself (timer, level, Cancel, Send); used in the app and in the floating recorder. */
+@Composable
+fun RecordPill(seconds: Int, level: Float, error: String, onCancel: () -> Unit, onSend: () -> Unit, modifier: Modifier = Modifier) {
+    val scale by animateFloatAsState(1f + level * 0.7f, label = "level")
+    val scheme = MaterialTheme.colorScheme
+    Surface(modifier, shape = RoundedCornerShape(40.dp), color = scheme.surfaceContainerHigh, shadowElevation = 10.dp) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(onClick = { recorder.discard(); onCancel() }, modifier = Modifier.size(52.dp)) {
+            FilledTonalIconButton(onClick = onCancel, modifier = Modifier.size(52.dp)) {
                 Icon(Icons.Rounded.Close, t("لغو", "Cancel"))
             }
             Spacer(Modifier.width(12.dp))
@@ -72,13 +81,10 @@ fun VoiceCapture(onCancel: () -> Unit, onSend: (File) -> Unit, modifier: Modifie
             Text(if (error.isNotBlank()) error else n("%d:%02d".format(seconds / 60, seconds % 60)),
                 style = MaterialTheme.typography.titleMedium, color = if (error.isNotBlank()) scheme.error else scheme.onSurface)
             Spacer(Modifier.width(12.dp))
-            FilledIconButton(onClick = {
-                if (!sending) { sending = true; val f = recorder.stop(); if (f != null) onSend(f) else onCancel() }
-            }, enabled = error.isBlank(), modifier = Modifier.size(52.dp)) {
+            FilledIconButton(onClick = onSend, enabled = error.isBlank(), modifier = Modifier.size(52.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.Send, t("ارسال", "Send"))
             }
         }
-    }
     }
 }
 

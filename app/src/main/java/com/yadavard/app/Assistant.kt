@@ -56,6 +56,8 @@ object Assistant {
                 if (r.important) add("important")
                 if (r.category != CategoryGuess.GENERAL) add("cat=" + r.category)
                 if (r.needsAttention(now)) add("OVERDUE")
+                if (r.calendar != CalendarSystem.PERSIAN && r.repeating) add("calendar=${r.calendar.name}")
+                if (r.offsetDays != 0) add("offset_days=${r.offsetDays}")
                 if (r.leadMinutes > 0) add("lead=${r.leadMinutes}m")
                 if (r.nagMinutes > 0) add("nag=${r.nagMinutes}m")
                 if (r.missed) add("ENDED_NOT_DONE")
@@ -119,17 +121,42 @@ object Assistant {
             if (mask != 0) { out = out.copy(weekdays = mask); timing = true }
         }
         int("month_day")?.let { out = out.copy(monthDay = it.coerceIn(-1, 31)); timing = true }
+        // A date said in its own calendar (or an occasion): the app finds the day, so Hijri and Gregorian dates stay exact.
+        var anchored = c.has("first_at") && str("first_at") != null
+        str("calendar")?.let { v -> runCatching { CalendarSystem.valueOf(v.uppercase()) }.getOrNull()?.let { out = out.copy(calendar = it); timing = true } }
+        val said = Occasions.resolve(str("occasion"), str("date_calendar") ?: str("calendar"), int("date_month"), int("date_day"),
+            int("date_year"), LocalDate.now(zone))
+        val offset = int("offset_days")?.coerceIn(-Recurrence.MAX_OFFSET, Recurrence.MAX_OFFSET)
+        if (said != null) {
+            val time = str("first_at")?.let { v -> runCatching { ZonedDateTime.parse(v).toLocalTime() }.getOrNull() }
+                ?: java.time.Instant.ofEpochMilli(out.firstAt).atZone(zone).toLocalTime()
+            val shift = offset ?: if (out.offsetDays != 0) out.offsetDays else 0
+            val rule = out.unit == RepeatUnit.MONTHS || out.unit == RepeatUnit.YEARS
+            out = out.copy(firstAt = said.date.plusDays(shift.toLong()).atTime(time).atZone(zone).toInstant().toEpochMilli(),
+                calendar = str("save_as")?.let { v -> runCatching { CalendarSystem.valueOf(v.uppercase()) }.getOrNull() } ?: said.calendar,
+                offsetDays = if (rule) shift else 0)
+            anchored = true; timing = true
+        } else if (offset != null) {
+            // Only the offset changes: the date the rule names stays, the alert moves with it.
+            val rule = out.unit == RepeatUnit.MONTHS || out.unit == RepeatUnit.YEARS
+            val anchor = if (out.nextAt > 0) out.nextAt else out.firstAt
+            if (rule && !anchored) {
+                out = out.copy(firstAt = java.time.Instant.ofEpochMilli(anchor).atZone(zone).plusDays((offset - out.offsetDays).toLong()).toInstant().toEpochMilli())
+                anchored = true
+            }
+            out = out.copy(offsetDays = if (rule) offset else 0); timing = true
+        }
         if (c.has("until")) {
             out = out.copy(untilAt = str("until")?.let { v -> runCatching { LocalDate.parse(v.take(10)).atTime(23, 59).atZone(zone).toInstant().toEpochMilli() }.getOrNull() })
             timing = true
         }
         if (timing) {
-            if (!c.has("first_at")) {
+            if (!anchored) {
                 // Keep the current next time as the new anchor when only the rule changed.
                 val anchor = if (out.nextAt > 0) out.nextAt else out.firstAt
                 out = out.copy(firstAt = anchor)
             }
-            out = Recurrence.align(out.copy(done = false, pendingAt = 0, alertedAt = 0, snoozeAt = 0, calendar = Prefs.calendar(context)))
+            out = Recurrence.align(out.copy(done = false, pendingAt = 0, alertedAt = 0, snoozeAt = 0))
             if (out.repeating && out.nextAt <= System.currentTimeMillis())
                 Recurrence.nextAfter(out, System.currentTimeMillis())?.let { out = out.copy(nextAt = it) }
         }
@@ -143,7 +170,7 @@ object Assistant {
             " " + Dates.formatTime(r.nextAt, zone, AppDisplay.language) else "-"
         if (a.title != b.title) add(t("عنوان جدید: ", "New title: ") + b.title)
         if (a.nextAt != b.nextAt) add(t("زمان: ", "Time: ") + whenText(a) + t(" ← ", " → ") + whenText(b))
-        if (a.unit != b.unit || a.every != b.every || a.weekdays != b.weekdays || a.monthDay != b.monthDay) add(t("تکرار: ", "Repeat: ") + repeatLabel(b))
+        if (a.unit != b.unit || a.every != b.every || a.weekdays != b.weekdays || a.monthDay != b.monthDay || a.offsetDays != b.offsetDays || a.calendar != b.calendar) add(t("تکرار: ", "Repeat: ") + repeatLabel(b))
         if (a.untilAt != b.untilAt) add(b.untilAt?.let { t("پایان تکرار: ", "Ends: ") + Dates.formatDate(Dates.localDate(it, zone), AppDisplay.calendar, AppDisplay.language) }
             ?: t("بدون تاریخ پایان", "No end date"))
         if (a.alertStyle != b.alertStyle) add(if (b.alertStyle == AlertStyle.ALARM) t("نوع: زنگ تمام‌صفحه", "Type: full-screen alarm") else t("نوع: اعلان", "Type: notification"))

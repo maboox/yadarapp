@@ -21,13 +21,21 @@ data class QuickResult(
     val alarm: Boolean = false,
     val important: Boolean = false,
     val category: String = CategoryGuess.GENERAL,
+    /** The calendar the date was said in ("۱۵ رمضان" is Hijri, "20 January" Gregorian); null = the app's calendar. */
+    val dateCalendar: CalendarSystem? = null,
+    /** Days from the said date to the alert (negative = before): "a week before Imam Hussein's birthday" = -7. */
+    val offsetDays: Int = 0,
 ) {
     fun toReminder(zone: ZoneId, calendar: CalendarSystem, now: Long): Reminder? {
-        val time = at ?: return null
+        val event = at ?: return null
+        val rule = unit == RepeatUnit.MONTHS || unit == RepeatUnit.YEARS
+        // A one-time reminder simply moves to the earlier day; a repeating rule remembers the offset.
+        val time = if (offsetDays == 0) event else Instant.ofEpochMilli(event).atZone(zone).plusDays(offsetDays.toLong()).toInstant().toEpochMilli()
         var r = Recurrence.align(Reminder(title = title, firstAt = time, unit = unit, every = every,
             weekdays = if (unit == RepeatUnit.WEEKS) weekdays else 0,
-            monthDay = if (unit == RepeatUnit.MONTHS || unit == RepeatUnit.YEARS) monthDay else 0,
-            zone = zone.id, calendar = calendar, important = important, category = category,
+            monthDay = if (rule) monthDay else 0,
+            offsetDays = if (rule) offsetDays else 0,
+            zone = zone.id, calendar = dateCalendar ?: calendar, important = important, category = category,
             alertStyle = if (alarm) AlertStyle.ALARM else AlertStyle.NOTIFICATION))
         if (r.repeating && r.nextAt <= now) {
             val next = Recurrence.nextAfter(r, now) ?: return null
@@ -102,6 +110,14 @@ object QuickParser {
 
     private val pIsoDate = rx("\\b(\\d{4})[/\\-.](\\d{1,2})[/\\-.](\\d{1,2})\\b")
     private val pDateFa = rx("(\\d{1,2})${S}(?:ام|م)?$S(${persianMonths.joinToString("|")}|امرداد)\\b(?:${S}(?:ماه)?${S}(\\d{4}))?")
+    private val hijriNames = "محرم|صفر|ربیع[\\s\u200c]*(?:ال)?[\\s\u200c]*(?:اول|الاول|ثانی|الثانی)|جمادی[\\s\u200c]*(?:ال)?[\\s\u200c]*(?:اول|الاول|ثانی|الثانی)|رجب|شعبان|رمضان|شوال|ذی[\\s\u200c]*(?:ال)?[\\s\u200c]*(?:قعده|حجه)"
+    private val pDateHijri = rx("(\\d{1,2})${S}(?:ام|م)?$S($hijriNames)(?:${S}(?:ماه)?${S}(\\d{4}))?")
+    private val gregorianFa = mapOf("ژانویه" to 1, "ژانوییه" to 1, "فوریه" to 2, "فبریه" to 2, "مارس" to 3, "آوریل" to 4,
+        "اپریل" to 4, "مه" to 5, "می" to 5, "ژوئن" to 6, "ژوین" to 6, "ژوئیه" to 7, "ژوییه" to 7, "جولای" to 7, "اوت" to 8,
+        "آگوست" to 8, "سپتامبر" to 9, "اکتبر" to 10, "نوامبر" to 11, "دسامبر" to 12)
+    private val pDateFaGreg = rx("(\\d{1,2})${S}(?:ام|م)?$S(${gregorianFa.keys.sortedByDescending { it.length }.joinToString("|")})(?![\u0600-\u06FF\u200c])(?:${S}(\\d{4}))?")
+    private val pOffsetFa = rx("(\\d{1,3})${S}(روز|هفته)$S(?:قبل|پیش)${S}از")
+    private val pOffsetEn = rx("\\b(\\d{1,3})\\s*(day|week)s?\\s+before\\b(?:\\s+the)?")
     private val pDateEn1 = rx("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?(?:\\s*,?\\s*(\\d{4}))?\\b")
     private val pDateEn2 = rx("\\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*,?\\s*(\\d{4}))?\\b")
 
@@ -309,7 +325,8 @@ object QuickParser {
         val rel = relative
         if (rel != null) understood = true
 
-        // Explicit dates.
+        // Explicit dates; a date said by month name keeps the calendar it was said in.
+        var dateCal: CalendarSystem? = null
         take(pIsoDate)?.let { m ->
             val y = m.group(1).toInt(); val mo = m.group(2).toInt(); val d = m.group(3).toInt()
             date = runCatching {
@@ -321,14 +338,39 @@ object QuickParser {
             val name = if (m.group(2) == "امرداد") "مرداد" else m.group(2)
             val mo = persianMonths.indexOf(name) + 1
             date = explicitDate(d, mo, m.group(3)?.toIntOrNull(), CalendarSystem.PERSIAN, today)
+            if (date != null) dateCal = CalendarSystem.PERSIAN
         }
         if (date == null) (take(pDateEn1))?.let { m ->
             date = explicitDate(m.group(1).toInt(), enMonths.indexOf(m.group(2).lowercase().take(3)) + 1,
                 m.group(3)?.toIntOrNull(), CalendarSystem.GREGORIAN, today)
+            if (date != null) dateCal = CalendarSystem.GREGORIAN
         }
         if (date == null) (take(pDateEn2))?.let { m ->
             date = explicitDate(m.group(2).toInt(), enMonths.indexOf(m.group(1).lowercase().take(3)) + 1,
                 m.group(3)?.toIntOrNull(), CalendarSystem.GREGORIAN, today)
+            if (date != null) dateCal = CalendarSystem.GREGORIAN
+        }
+
+        if (date == null) take(pDateFaGreg)?.let { m ->
+            date = explicitDate(m.group(1).toInt(), gregorianFa[m.group(2)] ?: 0, m.group(3)?.toIntOrNull(), CalendarSystem.GREGORIAN, today)
+            if (date != null) dateCal = CalendarSystem.GREGORIAN
+        }
+
+        // Hijri dates ("۱۵ رمضان") and named occasions ("میلاد امام حسین") keep their own calendar.
+        if (date == null) take(pDateHijri)?.let { m ->
+            val mo = Occasions.hijriMonth(m.group(2))
+            date = Occasions.nextDate(CalendarSystem.HIJRI, mo, m.group(1).toInt(), today, m.group(3)?.toIntOrNull())
+            if (date != null) dateCal = CalendarSystem.HIJRI
+        }
+        if (date == null) Occasions.find(text)?.let { o ->
+            date = Occasions.nextDate(o.calendar, o.month, o.day, today)
+            if (date != null) dateCal = o.calendar
+        }
+        // "a week before …": counted from the said date.
+        var offsetDays = 0
+        if (date != null) (take(pOffsetFa) ?: take(pOffsetEn))?.let { m ->
+            val n = m.group(1).toInt() * if (m.group(2).startsWith("هفته") || m.group(2).startsWith("week")) 7 else 1
+            offsetDays = -n.coerceIn(1, Recurrence.MAX_OFFSET)
         }
 
         // Day words.
@@ -444,7 +486,7 @@ object QuickParser {
             }
         }
         return QuickResult(title, at, unit, every, weekdays, monthDay, understood, alarm, important,
-            CategoryGuess.guess(input, custom))
+            CategoryGuess.guess(input, custom), dateCal, offsetDays)
     }
 
     private fun enUnit(word: String): RepeatUnit {

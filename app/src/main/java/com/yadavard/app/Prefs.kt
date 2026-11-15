@@ -21,6 +21,13 @@ object Prefs {
         enumValue(prefs(context).getString("calendar", null) ?: legacy(context).getString("calendar", null), CalendarSystem.PERSIAN)
     fun setCalendar(context: Context, value: CalendarSystem) = prefs(context).edit().putString("calendar", value.name).apply()
 
+    /** How many days the computed Hijri date is moved to match the official calendar (-1, 0 or +1). */
+    fun hijriAdjust(context: Context): Int = prefs(context).getInt("hijri_adjust", 0).coerceIn(-1, 1)
+    fun setHijriAdjust(context: Context, value: Int) {
+        prefs(context).edit().putInt("hijri_adjust", value.coerceIn(-1, 1)).apply()
+        Hijri.adjust = value.coerceIn(-1, 1)
+    }
+
     fun theme(context: Context): ThemeMode = enumValue(prefs(context).getString("theme", null), ThemeMode.SYSTEM)
     fun setTheme(context: Context, value: ThemeMode) = prefs(context).edit().putString("theme", value.name).apply()
     fun themeColor(context: Context): ThemeColor = enumValue(prefs(context).getString("theme_color", null), ThemeColor.VIOLET)

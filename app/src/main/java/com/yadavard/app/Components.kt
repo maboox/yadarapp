@@ -164,6 +164,11 @@ private fun ReminderCardBody(entry: Entry, now: Long, actions: ReminderActions, 
                     }
                     Text(text, style = MaterialTheme.typography.bodySmall, color = timeColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                // The same day in the other two calendars, small (shown for anything that is not a daily routine).
+                if (!r.done && !r.isDaily && entry.at > 0) Text(
+                    Dates.otherCalendars(Dates.localDate(entry.at, zone), AppDisplay.calendar, AppDisplay.language),
+                    style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant.copy(alpha = 0.75f), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
                 if (entry.attention && !r.done) {
                     Spacer(Modifier.height(6.dp))
                     // Quick way to record that this one passed without being done (kept for statistics).
@@ -178,6 +183,7 @@ private fun ReminderCardBody(entry: Entry, now: Long, actions: ReminderActions, 
                     Spacer(Modifier.height(5.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (r.unit != RepeatUnit.NONE) MiniTag(Icons.Rounded.Repeat, repeatLabel(r), color)
+                        else if (r.calendar != AppDisplay.calendar) MiniTag(Icons.Rounded.Event, Dates.calendarName(r.calendar, AppDisplay.language), color)
                         if (r.alertStyle == AlertStyle.ALARM) MiniTag(Icons.Rounded.Alarm, t("زنگ", "Alarm"), scheme.tertiary)
                         if (r.snoozeAt > now) MiniTag(Icons.Rounded.Snooze, Dates.formatTime(r.snoozeAt, zone, AppDisplay.language), scheme.primary)
                     }
@@ -267,8 +273,7 @@ fun EmptyState(icon: ImageVector, title: String, subtitle: String, modifier: Mod
 @Composable
 fun MonthGrid(month: LocalDate, selected: LocalDate?, onSelect: (LocalDate) -> Unit, onMonthChange: (LocalDate) -> Unit,
               marks: Map<LocalDate, List<Color>> = emptyMap(), minDate: LocalDate? = null,
-              importantDays: Set<LocalDate> = emptySet()) {
-    val cal = AppDisplay.calendar
+              importantDays: Set<LocalDate> = emptySet(), cal: CalendarSystem = AppDisplay.calendar) {
     val lang = AppDisplay.language
     val first = Dates.monthStart(month, cal)
     val p = Dates.parts(first, cal)
@@ -293,7 +298,7 @@ fun MonthGrid(month: LocalDate, selected: LocalDate?, onSelect: (LocalDate) -> U
                 val day = startDay.plus(i.toLong())
                 Text(Dates.weekdayName(day, lang, short = true), Modifier.weight(1f), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (cal == CalendarSystem.PERSIAN && day == DayOfWeek.FRIDAY) scheme.error else scheme.onSurfaceVariant)
+                    color = if (cal != CalendarSystem.GREGORIAN && day == DayOfWeek.FRIDAY) scheme.error else scheme.onSurfaceVariant)
             }
         }
         val rows = (offset + length + 6) / 7
@@ -306,7 +311,7 @@ fun MonthGrid(month: LocalDate, selected: LocalDate?, onSelect: (LocalDate) -> U
                     val isSelected = date == selected
                     val isToday = date == today
                     val disabled = minDate != null && date.isBefore(minDate)
-                    val holiday = cal == CalendarSystem.PERSIAN && date.dayOfWeek == DayOfWeek.FRIDAY
+                    val holiday = cal != CalendarSystem.GREGORIAN && date.dayOfWeek == DayOfWeek.FRIDAY
                     val ring = date in importantDays
                     Column(Modifier.weight(1f).height(48.dp).padding(2.dp).clip(RoundedCornerShape(14.dp))
                         .background(when { isSelected -> scheme.primary; isToday -> scheme.primaryContainer; else -> Color.Transparent })
@@ -335,7 +340,8 @@ fun MonthGrid(month: LocalDate, selected: LocalDate?, onSelect: (LocalDate) -> U
 }
 
 @Composable
-fun DatePickerSheet(initial: LocalDate, title: String, minDate: LocalDate? = null, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+fun DatePickerSheet(initial: LocalDate, title: String, minDate: LocalDate? = null, onDismiss: () -> Unit,
+                    cal: CalendarSystem = AppDisplay.calendar, onPick: (LocalDate) -> Unit) {
     var selected by remember { mutableStateOf(initial) }
     var month by remember { mutableStateOf(initial) }
     AlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -343,10 +349,12 @@ fun DatePickerSheet(initial: LocalDate, title: String, minDate: LocalDate? = nul
         title = { Text(title) },
         text = {
             Column {
-                Text(Dates.formatDate(selected, AppDisplay.calendar, AppDisplay.language, withWeekday = true),
+                Text(Dates.formatDate(selected, cal, AppDisplay.language, withWeekday = true),
                     style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Text(Dates.otherCalendars(selected, cal, AppDisplay.language), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
-                MonthGrid(month, selected, { selected = it }, { month = it }, minDate = minDate)
+                MonthGrid(month, selected, { selected = it }, { month = it }, minDate = minDate, cal = cal)
             }
         },
         confirmButton = { TextButton(onClick = { onPick(selected) }) { Text(t("تأیید", "OK")) } },

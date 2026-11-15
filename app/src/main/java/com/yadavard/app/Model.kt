@@ -6,7 +6,7 @@ import java.time.ZoneId
 // Pure Kotlin domain model: no Android imports so the logic is covered by JVM unit tests.
 
 enum class RepeatUnit { NONE, HOURS, DAYS, WEEKS, MONTHS, YEARS, AFTER_DONE_DAYS }
-enum class CalendarSystem { PERSIAN, GREGORIAN }
+enum class CalendarSystem { PERSIAN, GREGORIAN, HIJRI }
 enum class AppLanguage { FA, EN }
 enum class AlertStyle { NOTIFICATION, ALARM }
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -33,6 +33,11 @@ data class Reminder(
     /** Day of month in [calendar]; 0 = same day as [firstAt], -1 = last day of the month. */
     val monthDay: Int = 0,
     val untilAt: Long? = null,
+    /**
+     * Monthly/yearly rules: the alert comes this many days after the date the rule names (negative = before),
+     * e.g. -7 for "a week before the birthday of Imam Hussein". The rule's own date is [firstAt] minus this.
+     */
+    val offsetDays: Int = 0,
     val leadMinutes: Int = 0,
     /** Re-alert every N minutes until marked done; 0 = off. */
     val nagMinutes: Int = 0,

@@ -7,6 +7,9 @@ import java.time.temporal.TemporalAdjusters
 
 /** Computes scheduled occurrences purely from the rule, independent of when alerts were shown. */
 object Recurrence {
+    /** The most days an alert may sit before or after the date a monthly or yearly rule names. */
+    const val MAX_OFFSET = 365
+
     /** The first occurrence strictly after [after] (and not before the anchor), or null when the series ended. */
     fun nextAfter(r: Reminder, after: Long): Long? {
         val step = r.every.coerceIn(1, 10_000)
@@ -50,14 +53,17 @@ object Recurrence {
             }
             RepeatUnit.MONTHS, RepeatUnit.YEARS -> {
                 val cal = r.calendar
-                val base = Dates.parts(first.toLocalDate(), cal)
+                val offset = r.offsetDays.coerceIn(-MAX_OFFSET, MAX_OFFSET).toLong()
+                // The rule names a date (a Hijri birthday, a Gregorian anniversary); the alert falls [offset] days from it.
+                val base = Dates.parts(first.toLocalDate().minusDays(offset), cal)
                 val baseIndex = base.year * 12L + (base.month - 1)
                 val cur = Dates.parts(Dates.localDate(threshold, zone), cal)
                 val curIndex = cur.year * 12L + (cur.month - 1)
                 val period = if (r.unit == RepeatUnit.YEARS) 12L * step else step.toLong()
-                var k = maxOf(0L, (curIndex - baseIndex) / period - 1)
+                val back = Math.abs(offset) / (28L * period) + 1
+                var k = maxOf(0L, (curIndex - baseIndex) / period - 1 - back)
                 var found: Long? = null
-                for (i in 0 until 6) {
+                for (i in 0 until 6 + 2 * back.toInt()) {
                     val index = baseIndex + k * period
                     val year = Math.floorDiv(index, 12L).toInt()
                     val month = Math.floorMod(index, 12L).toInt() + 1
@@ -67,7 +73,7 @@ object Recurrence {
                         r.monthDay in 1..31 -> r.monthDay
                         else -> base.day
                     }
-                    val c = Dates.date(year, month, minOf(desired, length), cal)
+                    val c = Dates.date(year, month, minOf(desired, length), cal).plusDays(offset)
                         .atTime(time).atZone(zone).toInstant().toEpochMilli()
                     if (ok(c)) { found = c; break }
                     k++

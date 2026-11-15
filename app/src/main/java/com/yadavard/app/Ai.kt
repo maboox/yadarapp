@@ -355,7 +355,8 @@ Fields of each reminder (use null for anything the user did not mention):
 - every: integer >= 1
 - weekdays: ISO weekday numbers (1=Monday..7=Sunday) for WEEKS, else []
 - month_day: 1..31 for a fixed day of month, -1 for the last day, 0 otherwise
-- calendar: PERSIAN | GREGORIAN for monthly/yearly rules
+- calendar: PERSIAN | GREGORIAN | HIJRI for monthly/yearly rules (the calendar the rule counts in)
+- occasion, date_calendar, date_month, date_day, date_year, offset_days, save_as: see the note on other calendars below
 - until: ISO date (yyyy-MM-dd, Gregorian) when the repetition ends, or null
 - category: one key from this list, the best fit for the task (medicine/pills → MEDICINE, doctor/dentist/clinic → DOCTOR, gym/running → SPORT…); GENERAL if nothing fits: ${Categories.promptList(context)}
 - important: true only if the user says it is important/urgent/مهم/فوری
@@ -363,6 +364,7 @@ Fields of each reminder (use null for anything the user did not mention):
 - lead_minutes: advance notice in minutes if the user asks to be told earlier (e.g. "۱۰ دقیقه قبلش خبرم کن" = 10, "یه روز قبل" = 1440, "یک هفته قبل" = 10080), else null
 - nag_minutes: if the user asks to keep reminding until done ("تا انجامش ندادم هر ۵ دقیقه یادم بنداز"), the interval in minutes (default 10), else null
 Rules: "every 20 days" = DAYS/every=20; "20th of every month" = MONTHS/month_day=20; "every 8 hours" = HOURS/every=8; "10 days after I do it" = AFTER_DONE_DAYS/every=10.
+${Occasions.PROMPT}
 Default times: morning 09:00, noon 12:00, afternoon 16:00, evening 18:00, night 21:00; a date without a time = 09:00.
 No date: today if the time is still ahead, otherwise tomorrow.
 User said: $text"""
@@ -427,7 +429,7 @@ Note text is plain; lists are one item per line: "• item" for a bullet, "☐ i
 Keep the JSON compact: leave out every field that is null, empty or not mentioned.
 Reminder and change fields (omit when not mentioned):
 title, note, first_at (ISO-8601 local date-time WITH offset), unit (NONE|HOURS|DAYS|WEEKS|MONTHS|YEARS|AFTER_DONE_DAYS), every,
-weekdays (ISO 1=Monday..7=Sunday), month_day (1..31, -1 = last day), calendar (PERSIAN|GREGORIAN), until (yyyy-MM-dd Gregorian or null to remove),
+weekdays (ISO 1=Monday..7=Sunday), month_day (1..31, -1 = last day), calendar (PERSIAN|GREGORIAN|HIJRI), occasion / date_calendar / date_month / date_day / date_year / offset_days / save_as (see the note on other calendars), until (yyyy-MM-dd Gregorian or null to remove),
 category (one key from: ${Categories.promptList(context)}; pick the best fit for new reminders, GENERAL if none fits), important (bool),
 alert_style ("ALARM" for alarm / ringing / full screen / wake me up / زنگ / آلارم / تمام صفحه; "NOTIFICATION" only when the user explicitly asks for a plain/silent notification; otherwise leave it out so the user's default is used),
 lead_minutes (advance notice), nag_minutes (keep reminding every N minutes until done).
@@ -440,6 +442,7 @@ Rules:
 - Rescheduling ("move it to Friday 5pm") is an update with first_at. Changing to repeat is an update with unit/every/...
 - Default times: morning 09:00, noon 12:00, afternoon 16:00, evening 18:00, night 21:00; a date without time keeps the reminder's time (or 09:00 for new ones).
 - "every 20 days" = DAYS/every=20; "20th of every month" = MONTHS/month_day=20; "every 8 hours" = HOURS/every=8.
+- ${Occasions.PROMPT}
 - For actions, "reply" briefly says what you will do (e.g. «باشه، قرار دندانپزشکی رو برای جمعه ساعت ۵ گذاشتم»).
 User: $text"""
         val raw = chat(prompt, history)
@@ -563,7 +566,18 @@ User: $text"""
         Regex("اعلان|نوتیف|ناتیف|بی ?صدا|بی‌صدا|بدون (زنگ|صدا)|ساکت|notif|silent|quiet", RegexOption.IGNORE_CASE).containsMatchIn(text)
 
     private fun toReminder(json: JSONObject, text: String, zone: ZoneId, calendar: CalendarSystem): Reminder {
-        val due = ZonedDateTime.parse(json.getString("first_at")).toInstant().toEpochMilli()
+        val today = java.time.LocalDate.now(zone)
+        val said = Occasions.resolve(json.str("occasion"), json.str("date_calendar") ?: json.str("calendar"), json.int("date_month"),
+            json.int("date_day"), json.int("date_year"), today)
+        val unit0 = runCatching { RepeatUnit.valueOf(json.str("unit")?.uppercase() ?: "NONE") }.getOrDefault(RepeatUnit.NONE)
+        val offset = (json.int("offset_days") ?: 0).coerceIn(-Recurrence.MAX_OFFSET, Recurrence.MAX_OFFSET)
+        val ruleOffset = if (said != null && (unit0 == RepeatUnit.MONTHS || unit0 == RepeatUnit.YEARS)) offset else 0
+        val due = if (said != null) {
+            // The model gives the time of day; the app gives the day (in the calendar it was said in).
+            val time = json.str("first_at")?.let { runCatching { ZonedDateTime.parse(it).toLocalTime() }.getOrNull() }
+                ?: java.time.LocalTime.of(9, 0)
+            said.date.plusDays(offset.toLong()).atTime(time).atZone(zone).toInstant().toEpochMilli()
+        } else ZonedDateTime.parse(json.getString("first_at")).toInstant().toEpochMilli()
         val unit = runCatching { RepeatUnit.valueOf(json.str("unit")?.uppercase() ?: "NONE") }.getOrDefault(RepeatUnit.NONE)
         var mask = 0
         json.optJSONArray("weekdays")?.let { days -> for (i in 0 until days.length()) days.optInt(i).takeIf { it in 1..7 }?.let { mask = mask or (1 shl (it - 1)) } }
@@ -581,11 +595,11 @@ User: $text"""
             category = Categories.resolve(context, json.str("category")),
             important = json.optBoolean("important", false),
             firstAt = due, unit = unit, every = (json.int("every") ?: 1).coerceIn(1, 10_000),
-            weekdays = mask, monthDay = (json.int("month_day") ?: 0).coerceIn(-1, 31),
+            weekdays = mask, monthDay = (json.int("month_day") ?: 0).coerceIn(-1, 31), offsetDays = ruleOffset,
             untilAt = if (unit == RepeatUnit.NONE || unit == RepeatUnit.AFTER_DONE_DAYS) null else until,
             leadMinutes = (json.int("lead_minutes") ?: Prefs.defaultLead(context)).coerceIn(0, 525_600),
             nagMinutes = (json.int("nag_minutes") ?: 0).coerceIn(0, 1440), zone = zone.id,
-            calendar = runCatching { CalendarSystem.valueOf(json.str("calendar")?.uppercase() ?: calendar.name) }.getOrDefault(calendar),
+            calendar = runCatching { CalendarSystem.valueOf(json.str("save_as")?.uppercase() ?: said?.calendar?.name ?: json.str("calendar")?.uppercase() ?: calendar.name) }.getOrDefault(calendar),
             alertStyle = alert))
         // A repeating rule whose first date already passed continues from its next occurrence.
         if (r.repeating && r.nextAt <= System.currentTimeMillis())

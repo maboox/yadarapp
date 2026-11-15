@@ -200,6 +200,16 @@ fun SettingsScreen(padding: PaddingValues, count: Int, permissionTick: Int, onBa
                 Segmented(listOf(CalendarSystem.PERSIAN to t("شمسی", "Persian"), CalendarSystem.GREGORIAN to t("میلادی", "Gregorian")), AppDisplay.calendar) {
                     AppDisplay.calendar = it; Prefs.setCalendar(context, it); WidgetUpdater.update(context)
                 }
+                var hijriAdj by remember { mutableIntStateOf(Prefs.hijriAdjust(context)) }
+                Label(t("تصحیح تاریخ قمری", "Hijri date correction"))
+                Segmented(listOf(-1 to t("۱ روز عقب", "-1 day"), 0 to t("بدون تغییر", "None"), 1 to t("۱ روز جلو", "+1 day")), hijriAdj) {
+                    hijriAdj = it; Prefs.setHijriAdjust(context, it)
+                    val app = context.applicationContext
+                    Thread { Repo.realignHijri(app); WidgetUpdater.update(app) }.start()
+                }
+                Text(t("تقویم قمری محاسبه می‌شود و ممکن است با رؤیت هلال یک روز فرق کند. امروز: ", "The Hijri calendar is calculated and can differ by a day from moon sighting. Today: ") +
+                    Dates.formatDate(java.time.LocalDate.now(), CalendarSystem.HIJRI, AppDisplay.language),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Label(t("روشن یا تیره", "Light or dark"))
                 Segmented(listOf(ThemeMode.SYSTEM to t("خودکار", "System"), ThemeMode.LIGHT to t("روشن", "Light"), ThemeMode.DARK to t("تیره", "Dark")),
                     AppDisplay.theme) { AppDisplay.theme = it; Prefs.setTheme(context, it) }

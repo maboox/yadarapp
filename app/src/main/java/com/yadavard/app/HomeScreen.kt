@@ -90,8 +90,7 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                     }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(Dates.formatDate(today, AppDisplay.calendar, AppDisplay.language, withWeekday = true),
                         style = MaterialTheme.typography.headlineSmall)
-                    val other = if (AppDisplay.calendar == CalendarSystem.PERSIAN) CalendarSystem.GREGORIAN else CalendarSystem.PERSIAN
-                    Text(Dates.formatDate(today, other, AppDisplay.language), style = MaterialTheme.typography.bodySmall,
+                    Text(Dates.otherCalendars(today, AppDisplay.calendar, AppDisplay.language), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // The streak, when there is one; a tap opens the profile.
                     Game.state?.takeIf { it.facts.streak > 1 }?.let { g ->

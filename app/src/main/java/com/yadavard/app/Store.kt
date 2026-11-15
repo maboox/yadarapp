@@ -15,7 +15,7 @@ import java.time.ZoneId
  * Local SQLite storage. Version 5 replaced the older schema; version 6 adds "missed" counters and the
  * outcome history in place, keeping every row.
  */
-class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db", null, 9) {
+class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db", null, 10) {
     override fun onCreate(db: SQLiteDatabase) { createTable(db); createHistory(db); createNotes(db); addSyncColumns(db); createTxns(db) }
 
     // Safety net: the statistics table must exist whatever path the database took to get here.
@@ -79,7 +79,7 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             alert_style TEXT NOT NULL DEFAULT 'NOTIFICATION',
             first_at INTEGER NOT NULL, next_at INTEGER NOT NULL,
             unit TEXT NOT NULL, every_n INTEGER NOT NULL DEFAULT 1, weekdays INTEGER NOT NULL DEFAULT 0,
-            month_day INTEGER NOT NULL DEFAULT 0, until_at INTEGER,
+            month_day INTEGER NOT NULL DEFAULT 0, offset_days INTEGER NOT NULL DEFAULT 0, until_at INTEGER,
             lead_minutes INTEGER NOT NULL DEFAULT 0, nag_minutes INTEGER NOT NULL DEFAULT 0,
             zone TEXT NOT NULL, calendar_type TEXT NOT NULL DEFAULT 'PERSIAN',
             done INTEGER NOT NULL DEFAULT 0, completed_at INTEGER NOT NULL DEFAULT 0,
@@ -94,6 +94,7 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             // 5 → 6: new columns and the history table; existing rows stay untouched.
             runCatching { db.execSQL("ALTER TABLE reminders ADD COLUMN missed_count INTEGER NOT NULL DEFAULT 0") }
             runCatching { db.execSQL("ALTER TABLE reminders ADD COLUMN missed INTEGER NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("ALTER TABLE reminders ADD COLUMN offset_days INTEGER NOT NULL DEFAULT 0") }
             createHistory(db)
             createNotes(db)
             addSyncColumns(db)
@@ -144,7 +145,7 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
         put("title", r.title); put("note", r.note); put("category", r.category)
         put("important", if (r.important) 1 else 0); put("alert_style", r.alertStyle.name)
         put("first_at", r.firstAt); put("next_at", r.nextAt); put("unit", r.unit.name)
-        put("every_n", r.every); put("weekdays", r.weekdays); put("month_day", r.monthDay)
+        put("every_n", r.every); put("weekdays", r.weekdays); put("month_day", r.monthDay); put("offset_days", r.offsetDays)
         if (r.untilAt == null) putNull("until_at") else put("until_at", r.untilAt)
         put("lead_minutes", r.leadMinutes); put("nag_minutes", r.nagMinutes)
         put("zone", r.zone); put("calendar_type", r.calendar.name)
@@ -224,6 +225,7 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             firstAt = long("first_at"), nextAt = long("next_at"),
             unit = runCatching { RepeatUnit.valueOf(str("unit")) }.getOrDefault(RepeatUnit.NONE),
             every = int("every_n"), weekdays = int("weekdays"), monthDay = int("month_day"),
+            offsetDays = c.getColumnIndex("offset_days").let { if (it < 0) 0 else c.getInt(it) },
             untilAt = if (c.isNull(until)) null else c.getLong(until),
             leadMinutes = int("lead_minutes"), nagMinutes = int("nag_minutes"), zone = str("zone"),
             calendar = runCatching { CalendarSystem.valueOf(str("calendar_type")) }.getOrDefault(CalendarSystem.PERSIAN),
@@ -361,6 +363,16 @@ object Repo {
     }
 
     fun all(context: Context): List<Reminder> = store(context).all()
+
+    /** After the Hijri correction changes: moves the next alert of every Hijri rule to its new day. */
+    fun realignHijri(context: Context) {
+        val now = System.currentTimeMillis()
+        all(context).filter { it.calendar == CalendarSystem.HIJRI && it.repeating && !it.done && it.pendingAt == 0L }.forEach { r ->
+            val next = Recurrence.nextAfter(r, now - 1) ?: return@forEach
+            if (next != r.nextAt) save(context, r.copy(nextAt = next))
+        }
+    }
+
     fun get(context: Context, id: Long): Reminder? = store(context).get(id)
 
     /** Saves and reschedules; used for both user edits and alarm-state updates. */
@@ -484,7 +496,7 @@ object Backup {
     fun toJson(r: Reminder): JSONObject = JSONObject().apply {
         put("id", r.id); put("title", r.title); put("note", r.note); put("category", r.category)
         put("important", r.important); put("alertStyle", r.alertStyle.name); put("firstAt", r.firstAt); put("nextAt", r.nextAt)
-        put("unit", r.unit.name); put("every", r.every); put("weekdays", r.weekdays); put("monthDay", r.monthDay)
+        put("unit", r.unit.name); put("every", r.every); put("weekdays", r.weekdays); put("monthDay", r.monthDay); put("offsetDays", r.offsetDays)
         put("untilAt", r.untilAt ?: JSONObject.NULL); put("leadMinutes", r.leadMinutes); put("nagMinutes", r.nagMinutes)
         put("zone", r.zone); put("calendar", r.calendar.name); put("done", r.done); put("completedAt", r.completedAt)
         put("completedCount", r.completedCount); put("pendingAt", r.pendingAt); put("alertedAt", r.alertedAt)
@@ -497,7 +509,7 @@ object Backup {
         alertStyle = runCatching { AlertStyle.valueOf(v.optString("alertStyle")) }.getOrDefault(AlertStyle.NOTIFICATION),
         firstAt = v.getLong("firstAt"), nextAt = v.optLong("nextAt"),
         unit = runCatching { RepeatUnit.valueOf(v.optString("unit")) }.getOrDefault(RepeatUnit.NONE),
-        every = v.optInt("every", 1), weekdays = v.optInt("weekdays"), monthDay = v.optInt("monthDay"),
+        every = v.optInt("every", 1), weekdays = v.optInt("weekdays"), monthDay = v.optInt("monthDay"), offsetDays = v.optInt("offsetDays").coerceIn(-Recurrence.MAX_OFFSET, Recurrence.MAX_OFFSET),
         untilAt = if (v.isNull("untilAt")) null else v.optLong("untilAt"), leadMinutes = v.optInt("leadMinutes"),
         nagMinutes = v.optInt("nagMinutes"), zone = v.optString("zone", ZoneId.systemDefault().id),
         calendar = runCatching { CalendarSystem.valueOf(v.optString("calendar")) }.getOrDefault(CalendarSystem.PERSIAN),
@@ -552,7 +564,7 @@ object Backup {
                 put("title", r.title); put("note", r.note); put("category", r.category)
                 put("important", r.important); put("alertStyle", r.alertStyle.name)
                 put("firstAt", r.firstAt); put("nextAt", r.nextAt); put("unit", r.unit.name)
-                put("every", r.every); put("weekdays", r.weekdays); put("monthDay", r.monthDay)
+                put("every", r.every); put("weekdays", r.weekdays); put("monthDay", r.monthDay); put("offsetDays", r.offsetDays)
                 put("untilAt", r.untilAt ?: JSONObject.NULL); put("leadMinutes", r.leadMinutes)
                 put("nagMinutes", r.nagMinutes); put("zone", r.zone); put("calendar", r.calendar.name)
                 put("done", r.done); put("lastCompletedAt", r.completedAt); put("completedCount", r.completedCount)
@@ -607,6 +619,7 @@ object Backup {
                 unit = runCatching { RepeatUnit.valueOf(v.optString("unit", "NONE")) }.getOrDefault(RepeatUnit.NONE),
                 every = v.optInt("every", 1).coerceIn(1, 10_000), weekdays = v.optInt("weekdays"),
                 monthDay = v.optInt("monthDay").coerceIn(-1, 31),
+                offsetDays = v.optInt("offsetDays").coerceIn(-Recurrence.MAX_OFFSET, Recurrence.MAX_OFFSET),
                 untilAt = if (v.isNull("untilAt")) null else v.optLong("untilAt"),
                 leadMinutes = v.optInt("leadMinutes").coerceIn(0, 525_600), nagMinutes = v.optInt("nagMinutes").coerceIn(0, 1440),
                 zone = zone, calendar = runCatching { CalendarSystem.valueOf(v.optString("calendar", "PERSIAN")) }.getOrDefault(CalendarSystem.PERSIAN),

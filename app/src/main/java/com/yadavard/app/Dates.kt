@@ -72,6 +72,33 @@ object Jalali {
     }
 }
 
+/**
+ * The Hijri (lunar Islamic) calendar, computed by the Umm al-Qura tables of the platform. Iran's official dates
+ * come from moon sighting and can differ by a day, so [adjust] (-1, 0 or +1) shifts the computed date.
+ */
+object Hijri {
+    /** Days added to a civil date before it is read as Hijri; set from the settings. */
+    @Volatile var adjust = 0
+
+    private fun shifted(date: LocalDate) = date.plusDays(adjust.toLong())
+
+    fun parts(date: LocalDate): Dates.Parts = runCatching {
+        val h = java.time.chrono.HijrahDate.from(shifted(date))
+        Dates.Parts(h.get(java.time.temporal.ChronoField.YEAR), h.get(java.time.temporal.ChronoField.MONTH_OF_YEAR),
+            h.get(java.time.temporal.ChronoField.DAY_OF_MONTH))
+    }.getOrDefault(Dates.Parts(date.year, date.monthValue, date.dayOfMonth))
+
+    fun monthLength(year: Int, month: Int): Int =
+        runCatching { java.time.chrono.HijrahDate.of(year, month, 1).lengthOfMonth() }.getOrDefault(30)
+
+    /** The civil date of Hijri [year]-[month]-[day]; a day past the end of the month is the last day of it. */
+    fun toDate(year: Int, month: Int, day: Int): LocalDate {
+        val d = day.coerceIn(1, monthLength(year, month))
+        return runCatching { LocalDate.from(java.time.chrono.HijrahDate.of(year, month, d)).minusDays(adjust.toLong()) }
+            .getOrDefault(LocalDate.of(year - 579, month.coerceIn(1, 12), 1))
+    }
+}
+
 /** Calendar-aware date math and formatting shared by the app, notifications and widgets. */
 object Dates {
     data class Parts(val year: Int, val month: Int, val day: Int)
@@ -80,6 +107,10 @@ object Dates {
         "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند")
     private val persianMonthsLatin = arrayOf("Farvardin", "Ordibehesht", "Khordad", "Tir", "Mordad",
         "Shahrivar", "Mehr", "Aban", "Azar", "Dey", "Bahman", "Esfand")
+    private val hijriMonthsFa = arrayOf("محرم", "صفر", "ربیع‌الاول", "ربیع‌الثانی", "جمادی‌الاول", "جمادی‌الثانی",
+        "رجب", "شعبان", "رمضان", "شوال", "ذی‌القعده", "ذی‌الحجه")
+    private val hijriMonthsEn = arrayOf("Muharram", "Safar", "Rabi\u2019 I", "Rabi\u2019 II", "Jumada I", "Jumada II",
+        "Rajab", "Sha\u2019ban", "Ramadan", "Shawwal", "Dhu al-Qa\u2019dah", "Dhu al-Hijjah")
     private val gregorianMonthsFa = arrayOf("ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
         "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر")
     private val gregorianMonthsEn = arrayOf("January", "February", "March", "April", "May", "June",
@@ -92,17 +123,25 @@ object Dates {
 
     fun localDate(time: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
 
-    fun parts(date: LocalDate, cal: CalendarSystem): Parts = if (cal == CalendarSystem.PERSIAN)
-        Jalali.fromEpochDay(date.toEpochDay()).let { Parts(it.year, it.month, it.day) }
-    else Parts(date.year, date.monthValue, date.dayOfMonth)
+    fun parts(date: LocalDate, cal: CalendarSystem): Parts = when (cal) {
+        CalendarSystem.PERSIAN -> Jalali.fromEpochDay(date.toEpochDay()).let { Parts(it.year, it.month, it.day) }
+        CalendarSystem.HIJRI -> Hijri.parts(date)
+        CalendarSystem.GREGORIAN -> Parts(date.year, date.monthValue, date.dayOfMonth)
+    }
 
     fun parts(time: Long, zone: ZoneId, cal: CalendarSystem): Parts = parts(localDate(time, zone), cal)
 
-    fun date(year: Int, month: Int, day: Int, cal: CalendarSystem): LocalDate = if (cal == CalendarSystem.PERSIAN)
-        LocalDate.ofEpochDay(Jalali.toEpochDay(year, month, day)) else LocalDate.of(year, month, day)
+    fun date(year: Int, month: Int, day: Int, cal: CalendarSystem): LocalDate = when (cal) {
+        CalendarSystem.PERSIAN -> LocalDate.ofEpochDay(Jalali.toEpochDay(year, month, day))
+        CalendarSystem.HIJRI -> Hijri.toDate(year, month, day)
+        CalendarSystem.GREGORIAN -> LocalDate.of(year, month, day)
+    }
 
-    fun monthLength(year: Int, month: Int, cal: CalendarSystem): Int =
-        if (cal == CalendarSystem.PERSIAN) Jalali.monthLength(year, month) else YearMonth.of(year, month).lengthOfMonth()
+    fun monthLength(year: Int, month: Int, cal: CalendarSystem): Int = when (cal) {
+        CalendarSystem.PERSIAN -> Jalali.monthLength(year, month)
+        CalendarSystem.HIJRI -> Hijri.monthLength(year, month)
+        CalendarSystem.GREGORIAN -> YearMonth.of(year, month).lengthOfMonth()
+    }
 
     fun at(date: LocalDate, hour: Int, minute: Int, zone: ZoneId): Long =
         date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
@@ -110,7 +149,7 @@ object Dates {
     fun startOfDay(date: LocalDate, zone: ZoneId): Long = date.atStartOfDay(zone).toInstant().toEpochMilli()
 
     fun firstDayOfWeek(cal: CalendarSystem): DayOfWeek =
-        if (cal == CalendarSystem.PERSIAN) DayOfWeek.SATURDAY else DayOfWeek.MONDAY
+        if (cal == CalendarSystem.GREGORIAN) DayOfWeek.MONDAY else DayOfWeek.SATURDAY
 
     fun weekStart(date: LocalDate, cal: CalendarSystem): LocalDate =
         date.with(TemporalAdjusters.previousOrSame(firstDayOfWeek(cal)))
@@ -144,6 +183,8 @@ object Dates {
     }.take(maxLength).joinToString("")
 
     fun monthName(month: Int, cal: CalendarSystem, lang: AppLanguage): String = when {
+        cal == CalendarSystem.HIJRI && lang == AppLanguage.FA -> hijriMonthsFa[month - 1]
+        cal == CalendarSystem.HIJRI -> hijriMonthsEn[month - 1]
         cal == CalendarSystem.PERSIAN && lang == AppLanguage.FA -> persianMonths[month - 1]
         cal == CalendarSystem.PERSIAN -> persianMonthsLatin[month - 1]
         lang == AppLanguage.FA -> gregorianMonthsFa[month - 1]
@@ -175,6 +216,17 @@ object Dates {
         if (!withWeekday) return body
         return weekdayName(date.dayOfWeek, lang) + (if (lang == AppLanguage.FA) "، " else ", ") + body
     }
+
+    /** The name of a calendar, e.g. "قمری". */
+    fun calendarName(cal: CalendarSystem, lang: AppLanguage): String = when (cal) {
+        CalendarSystem.PERSIAN -> if (lang == AppLanguage.FA) "شمسی" else "Persian"
+        CalendarSystem.GREGORIAN -> if (lang == AppLanguage.FA) "میلادی" else "Gregorian"
+        CalendarSystem.HIJRI -> if (lang == AppLanguage.FA) "قمری" else "Hijri"
+    }
+
+    /** The date in the two calendars other than [cal], small and short: "۲۵ رجب ۱۴۴۸ • ۵ ژانویه ۲۰۲۷". */
+    fun otherCalendars(date: LocalDate, cal: CalendarSystem, lang: AppLanguage): String =
+        CalendarSystem.entries.filter { it != cal }.joinToString(" • ") { formatDate(date, it, lang) }
 
     fun formatTime(time: Long, zone: ZoneId, lang: AppLanguage): String {
         val local = Instant.ofEpochMilli(time).atZone(zone)

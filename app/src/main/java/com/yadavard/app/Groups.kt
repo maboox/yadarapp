@@ -240,10 +240,10 @@ object Groups {
         val shared = Backup.fromJson(JSONObject(o.getString("data")).put("nextAt", 0))
         val now = System.currentTimeMillis()
         val ruleChanged = local == null || local.firstAt != shared.firstAt || local.unit != shared.unit || local.every != shared.every ||
-            local.weekdays != shared.weekdays || local.monthDay != shared.monthDay || local.untilAt != shared.untilAt
+            local.weekdays != shared.weekdays || local.monthDay != shared.monthDay || local.offsetDays != shared.offsetDays || local.untilAt != shared.untilAt
         var r = (local ?: shared).copy(title = shared.title, note = shared.note, category = shared.category, important = shared.important,
             alertStyle = shared.alertStyle, firstAt = shared.firstAt, unit = shared.unit, every = shared.every, weekdays = shared.weekdays,
-            monthDay = shared.monthDay, untilAt = shared.untilAt, leadMinutes = shared.leadMinutes, nagMinutes = shared.nagMinutes,
+            monthDay = shared.monthDay, offsetDays = shared.offsetDays, untilAt = shared.untilAt, leadMinutes = shared.leadMinutes, nagMinutes = shared.nagMinutes,
             zone = shared.zone, calendar = shared.calendar, createdAt = shared.createdAt,
             uid = uid, updatedAt = updated, groupId = o.getString("group"), assignee = o.optString("assignee"),
             groupMode = o.optString("mode", "one"), notifyOthers = o.optBoolean("notify"))

@@ -28,7 +28,7 @@ object Packs {
     data class Item(
         val title: String, val note: String, val category: String?, val important: Boolean?,
         val alertStyle: AlertStyle?, val leadMinutes: Int?, val nagMinutes: Int?,
-        val firstAt: Long, val unit: RepeatUnit, val every: Int, val weekdays: Int, val monthDay: Int,
+        val firstAt: Long, val unit: RepeatUnit, val every: Int, val weekdays: Int, val monthDay: Int, val offsetDays: Int,
         val untilAt: Long?, val calendar: CalendarSystem, val zone: String,
     )
 
@@ -57,7 +57,7 @@ object Packs {
                         if (o.nag) put("nagMinutes", r.nagMinutes)
                         // The series anchor plus its next date, so the receiver continues from the same point.
                         put("firstAt", r.firstAt); put("nextAt", r.nextAt)
-                        put("unit", r.unit.name); put("every", r.every); put("weekdays", r.weekdays); put("monthDay", r.monthDay)
+                        put("unit", r.unit.name); put("every", r.every); put("weekdays", r.weekdays); put("monthDay", r.monthDay); put("offsetDays", r.offsetDays)
                         put("untilAt", r.untilAt ?: JSONObject.NULL); put("calendar", r.calendar.name); put("zone", r.zone)
                     })
                 }
@@ -87,7 +87,7 @@ object Packs {
                 nagMinutes = v.intOrNull("nagMinutes")?.coerceIn(0, 1440),
                 firstAt = first, unit = unit,
                 every = v.optInt("every", 1).coerceIn(1, 10_000), weekdays = v.optInt("weekdays") and 0x7F,
-                monthDay = v.optInt("monthDay").coerceIn(-1, 31),
+                monthDay = v.optInt("monthDay").coerceIn(-1, 31), offsetDays = v.optInt("offsetDays").coerceIn(-Recurrence.MAX_OFFSET, Recurrence.MAX_OFFSET),
                 untilAt = if (v.isNull("untilAt") || !v.has("untilAt")) null else v.optLong("untilAt"),
                 calendar = runCatching { CalendarSystem.valueOf(v.optString("calendar", "PERSIAN")) }.getOrDefault(CalendarSystem.PERSIAN),
                 zone = v.optString("zone").takeIf { z -> runCatching { ZoneId.of(z) }.isSuccess } ?: ZoneId.systemDefault().id)
@@ -103,7 +103,7 @@ object Packs {
             important = item.important ?: false,
             alertStyle = item.alertStyle ?: Prefs.defaultAlert(context),
             leadMinutes = item.leadMinutes ?: Prefs.defaultLead(context), nagMinutes = item.nagMinutes ?: 0,
-            firstAt = item.firstAt, unit = item.unit, every = item.every, weekdays = item.weekdays, monthDay = item.monthDay,
+            firstAt = item.firstAt, unit = item.unit, every = item.every, weekdays = item.weekdays, monthDay = item.monthDay, offsetDays = item.offsetDays,
             untilAt = item.untilAt, calendar = item.calendar, zone = item.zone)
         r = Recurrence.align(r)
         if (r.nextAt <= now) {

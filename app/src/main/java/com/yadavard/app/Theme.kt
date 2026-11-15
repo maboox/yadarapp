@@ -40,6 +40,7 @@ object AppDisplay {
         calendar = Prefs.calendar(context)
         theme = Prefs.theme(context)
         color = Prefs.themeColor(context)
+        Hijri.adjust = Prefs.hijriAdjust(context)
         Categories.ensure(context)
     }
 }
@@ -216,7 +217,8 @@ fun repeatLabel(r: Reminder): String {
     val every = r.every
     val many = every > 1
     val num = n(every)
-    val calName = if (r.calendar == CalendarSystem.PERSIAN) t("شمسی", "Persian") else t("میلادی", "Gregorian")
+    val calName = Dates.calendarName(r.calendar, AppDisplay.language)
+    val offset = if (r.offsetDays != 0) " · " + offsetLabel(r.offsetDays) else ""
     return when (r.unit) {
         RepeatUnit.NONE -> t("یک‌باره", "Once")
         RepeatUnit.HOURS -> if (many) t("هر $num ساعت", "Every $every hours") else t("هر ساعت", "Hourly")
@@ -228,10 +230,22 @@ fun repeatLabel(r: Reminder): String {
         }
         RepeatUnit.MONTHS -> {
             val day = when (r.monthDay) { -1 -> t("روز آخر", "last day"); 0 -> null; else -> t("روز ${n(r.monthDay)}", "day ${r.monthDay}") }
-            (if (many) t("هر $num ماه", "Every $every months") else t("هر ماه", "Monthly")) + " $calName" + (day?.let { " · $it" } ?: "")
+            (if (many) t("هر $num ماه", "Every $every months") else t("هر ماه", "Monthly")) + " $calName" + (day?.let { " · $it" } ?: "") + offset
         }
-        RepeatUnit.YEARS -> (if (many) t("هر $num سال", "Every $every years") else t("هر سال", "Yearly")) + " $calName"
+        RepeatUnit.YEARS -> (if (many) t("هر $num سال", "Every $every years") else t("هر سال", "Yearly")) + " $calName" + offset
         RepeatUnit.AFTER_DONE_DAYS -> t("$num روز پس از انجام", "$every days after done")
+    }
+}
+
+/** "۷ روز قبل" / "۲ روز بعد" for the days between the date a rule names and its alert. */
+fun offsetLabel(days: Int): String {
+    val a = Math.abs(days)
+    return when {
+        days == 0 -> t("همان روز", "same day")
+        a % 7 == 0 && days < 0 -> t("${n(a / 7)} هفته قبل", "${a / 7} wk before")
+        a % 7 == 0 -> t("${n(a / 7)} هفته بعد", "${a / 7} wk after")
+        days < 0 -> t("${n(a)} روز قبل", "$a d before")
+        else -> t("${n(a)} روز بعد", "$a d after")
     }
 }
 
