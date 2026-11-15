@@ -293,6 +293,12 @@ fun SettingsPage(ai: AiSettings, count: Int, onPermission: () -> Unit, onRefresh
     LazyColumn(Modifier.fillMaxSize().background(Canvas).statusBarsPadding(),
         contentPadding = PaddingValues(20.dp, 24.dp, 20.dp, 105.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item { Text(t("تنظیمات", "Settings"), fontSize = 27.sp, fontWeight = FontWeight.Bold) }
+        item { SettingsBox(t("اتصال به کامپیوتر", "Desktop connection")) {
+            Text(t("همگام‌سازی رمزگذاری‌شده با افزونهٔ کروم در وای‌فای مشترک", "Encrypted Chrome sync over the same local network"), color = Muted)
+            Button(onClick = { context.startActivity(android.content.Intent(context, DesktopSyncActivity::class.java)) }) {
+                Text(t("مدیریت اتصال", "Manage connection"))
+            }
+        } }
         item { SettingsBox(t("زبان و تقویم", "Language and calendar")) {
             Text(t("زبان برنامه", "App language"), color = Ink, fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

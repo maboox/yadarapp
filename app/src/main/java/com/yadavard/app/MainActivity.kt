@@ -51,6 +51,15 @@ class MainActivity : ComponentActivity() {
     private var widgetCommand by mutableStateOf<Intent?>(null)
     private var exactAllowedOnLastResume: Boolean? = null
     private fun refresh() { entries.clear(); entries.addAll(store.all()) }
+    private val desktopChanges = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) { refresh() }
+    }
+    override fun onStart() {
+        super.onStart()
+        androidx.core.content.ContextCompat.registerReceiver(this, desktopChanges,
+            android.content.IntentFilter("com.yadavard.app.DESKTOP_CHANGED"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+    override fun onStop() { unregisterReceiver(desktopChanges); super.onStop() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppDisplay.load(this)
