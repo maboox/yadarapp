@@ -10,7 +10,7 @@
 ## پروژه
 - مخزن `maboox/yadarapp`؛ شاخهٔ کار: `claude/yadar-accounts` (نسخهٔ بازار). شاخهٔ `claude/epic-archimedes-1fxiqb` نسخهٔ آفلاین قدیمی است و به‌روز نمی‌شود.
 - اسم برنامه: **یادیمو / Yadimo** (به‌خاطر شکایت مالکیت فکری «یادآر» عوض شد). بسته: `com.yadavard.app.plus` (تغییرناپذیر). پوشهٔ پشتیبان روی گوشی هنوز `Download/Yadar`.
-- نسخهٔ فعلی: 3.16.0 (versionCode 64).
+- نسخهٔ فعلی: 3.17.0 (versionCode 65).
 - **مهم:** CI با هر push، release قبلی APK را پاک می‌کند؛ لینک را فقط بعد از آخرین push بده و بعدش push نکن. هر نسخه versionCode را بالا ببر.
 - CI: `.github/workflows/android.yml` تست‌ها، release، debug و store (با Secrets: KEYSTORE_BASE64، KEYSTORE_PASSWORD، KEY_ALIAS، KEY_PASSWORD) را می‌سازد و در release `apk-claude-yadar-accounts` با نام‌های `Yadimo-<sha7>.apk` و `Yadimo-bazaar-<sha7>.apk` می‌گذارد. هر push بیلد قبلی همان شاخه را لغو می‌کند.
 - تست‌های JVM محلی: `/tmp/claude-0/jvmtest/run.sh` (ممکن است در محیط جدید نباشد؛ CI تست‌ها را اجرا می‌کند).
@@ -135,6 +135,11 @@
 - نمونهٔ تأییدشده: `docs/yadimo-tiers-demo.html` (منبع: `docs/yadimo/tiers.html`).
 - تست سرور: ۷۵ سناریوی گروه، نام کاربری و همگام‌سازی با ۲۳ کاربر ساختگی، همه درست. داده‌های گروه در دیتابیس رمزنگاری‌شده‌اند.
 
+## نسخهٔ 3.17 (تاریخچهٔ پیام‌های ادمین و دستیار گوشی)
+- **تاریخچهٔ پیام ادمین:** در «تنظیمات پنهان ← پیام به کاربران ← تاریخچهٔ پیام‌ها» فهرست ۲۰ پیام آخر با «رسیده به N، دیده M» و باز کردن هر پیام برای دیدن اسم و زمان هر نفر (و برای پیام‌های انتخابی، کسانی که هنوز نرسیده)، با دکمهٔ «خاموش کردن». برنامه وقتی پیام را می‌گیرد `delivered` و وقتی پنجره/صفحه/اعلانش باز می‌شود `seen` را می‌فرستد (`Announce.report`)؛ فقط برای کاربر واردشده و نسخهٔ جدید.
+- **تغییر سروری (لازم برای این قابلیت؛ هنوز به دوست کاربر داده نشده):** جدول `announce_receipts` (announcement, user, delivered, seen؛ یکتا روی announcement+user)، مسیرهای `POST /announcements/{id}/receipt`، `GET /announcements/{id}/receipts` (ادمین)، و `GET /announcements/all` حالا `delivered`/`seen`/`audience` هم دارد. تست `go vet` و `go test` گذشت؛ روی سرور زنده امتحان نشده. بدون به‌روزرسانی سرور، تاریخچه «گرفته نشد» می‌گوید و بقیهٔ برنامه کار می‌کند.
+- **دستیار گوشی:** `DefaultAssistant.kt`: `YadimoVoiceService` + `YadimoVoiceSessionService` (`BIND_VOICE_INTERACTION`، `res/xml/voice_interaction_service.xml`) تا یادیمو در «دستیار دیجیتال» سیستم دیده شود، و فیلتر `ASSIST` روی `AssistantActivity`. `onShow` همان `AssistantActivity` (نوار ضبط شناور) را باز می‌کند. کارت «دستیار صوتی گوشی» در تنظیمات صفحهٔ انتخاب سیستم را باز می‌کند و در صورت امکان وضعیت را از `Settings.Secure.assistant` می‌خواند. روی بعضی گوشی‌ها (شیائومی/هوآوی) سازنده انتخاب دستیار را نمی‌دهد؛ روی گوشی واقعی امتحان نشده.
+
 ## نسخهٔ 3.16 (تقویم قمری و ضبط شناور)
 - **ضبط شناور:** `RecordService` (سرویس پیش‌زمینه با نوع `microphone`، مجوز `FOREGROUND_SERVICE_MICROPHONE`) ضبط را نگه می‌دارد و یک نوار کوچک (`RecordPill` در `Bubbles.kt`) روی همهٔ برنامه‌ها می‌کشد (`TYPE_APPLICATION_OVERLAY`؛ بدون مجوز «نمایش روی سایر برنامه‌ها» اعلان با ارسال/لغو). `AssistantActivity` فقط مجوز میکروفون را می‌گیرد، سرویس را شروع می‌کند و بسته می‌شود. بعد از «ارسال»: `AssistantSession.startAudio(..., OVERLAY)` + `AssistantBubbleService`. ضبط داخل برنامه (`MainActivity`) همان `VoiceCapture` قبلی است.
 - **تقویم قمری:** `CalendarSystem.HIJRI` (جدول ام‌القرا از `java.time.chrono.HijrahDate`، شیء `Hijri` در `Dates.kt`). تقویم رسمی ایران رؤیت هلال است و ممکن است یک روز فرق کند؛ تنظیم «تصحیح تاریخ قمری» (−۱/۰/+۱، `Prefs.hijriAdjust`، بارگذاری در `YadarApp`) و بعد از تغییر `Repo.realignHijri`. روز ۳۰ در ماه ۲۹ روزه به ۲۹ می‌رود.
@@ -163,6 +168,7 @@
 - راهنما کاملاً بازنویسی شد (`HelpScreen.kt`): بخش‌بندی، موضوع‌های بازشونده، «کجاست؟»، عکس خانه و ویجت (`res/drawable-nodpi/help_*.webp`) و نمونهٔ زندهٔ قاب‌ها. از پروفایل (دکمهٔ 💡) و تنظیمات باز می‌شود.
 
 ## تغییرات سروری که کاربر گفت بعداً با هم انجام شوند (فعلاً نه)
+0. (ساخته شده در سرور، 3.17) رسید و دیده‌شدن پیام‌های ادمین: جدول `announce_receipts` و مسیرهای `/announcements/{id}/receipt(s)`.
 1. ظاهر یادیموی هر عضو (`yadimo_look`) در `groupView` تا پروفایل اعضای گروه یادیموی خودشان را نشان دهد (الان فقط حرف اول اسم).
 2. سقف همگام‌سازی برای هر نفر ۵۰۰۰ ردیف (الان `syncMaxItems = 20000`). برنامه از ۴۵۰۰ به بعد هشدار می‌دهد و پیشنهاد می‌کند بایگانی‌های قدیمی‌تر از ۶ ماه پاک شوند.
 3. پاک شدن خودکار ردیف‌های حذف‌شده (`deleted = true`) در `sync_items` بعد از ۹۰ روز.

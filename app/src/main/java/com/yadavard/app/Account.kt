@@ -306,6 +306,27 @@ object Account {
         call(context, "POST", "/api/yadar/announcements", body)
     }
 
+    /** Admin: the latest messages with how many people got and opened each. */
+    suspend fun announceHistory(context: Context): JSONObject = withContext(Dispatchers.IO) {
+        call(context, "GET", "/api/yadar/announcements/all")
+    }
+
+    /** Admin: who got and who opened one message. */
+    suspend fun announceReceipts(context: Context, id: String): JSONObject = withContext(Dispatchers.IO) {
+        call(context, "GET", "/api/yadar/announcements/${Uri.encode(id)}/receipts")
+    }
+
+    /** Admin: stops a message from reaching anyone else. */
+    suspend fun announceOff(context: Context, id: String): JSONObject = withContext(Dispatchers.IO) {
+        call(context, "POST", "/api/yadar/announcements/${Uri.encode(id)}/off", JSONObject())
+    }
+
+    /** Tells the server a message reached this phone ("delivered") or was opened ("seen"); only for signed-in users. */
+    suspend fun announceReceipt(context: Context, id: String, state: String): Unit = withContext(Dispatchers.IO) {
+        call(context, "POST", "/api/yadar/announcements/${Uri.encode(id)}/receipt", JSONObject().put("state", state))
+        Unit
+    }
+
     /** Admin: how many signed-in users a message's audience reaches. */
     suspend fun audience(context: Context, target: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         call(context, "POST", "/api/yadar/announcements/audience", target)

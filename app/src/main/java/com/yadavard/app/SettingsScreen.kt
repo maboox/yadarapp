@@ -275,6 +275,7 @@ fun SettingsScreen(padding: PaddingValues, count: Int, permissionTick: Int, onBa
         item { GroupsToggleCard() }
         item { FinanceToggleCard() }
         item { AiCard() }
+        item { DefaultAssistantCard() }
 
         item {
             // The hidden settings exist only for the admin account; for everyone else the icon is just an icon.

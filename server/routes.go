@@ -63,6 +63,8 @@ func registerRoutes(se *core.ServeEvent) {
 	auth.GET("/announcements/all", handleAnnounceList)
 	auth.POST("/announcements/{id}/off", handleAnnounceOff)
 	auth.POST("/announcements/audience", handleAudience)
+	auth.POST("/announcements/{id}/receipt", handleAnnounceReceipt)
+	auth.GET("/announcements/{id}/receipts", handleAnnounceReceipts)
 	auth.GET("/admin/users", handleAdminUsers)
 }
 

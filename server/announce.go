@@ -132,9 +132,118 @@ func handleAnnounceList(e *core.RequestEvent) error {
 	}
 	items := make([]map[string]any, 0, len(records))
 	for _, r := range records {
-		items = append(items, announceJSON(r))
+		item := announceJSON(r)
+		item["delivered"], item["seen"] = receiptCounts(e.App, r.Id)
+		if t, ok := r.Get("target").(map[string]any); ok {
+			if users, ok := t["users"].([]any); ok {
+				item["audience"] = len(users)
+			}
+		}
+		items = append(items, item)
 	}
 	return e.JSON(http.StatusOK, map[string]any{"items": items})
+}
+
+// receiptCounts is how many signed-in people the message reached and how many of them opened it.
+func receiptCounts(app core.App, id string) (int64, int64) {
+	delivered, _ := app.CountRecords("announce_receipts", dbx.NewExp("announcement = {:a}", dbx.Params{"a": id}))
+	seen, _ := app.CountRecords("announce_receipts", dbx.NewExp("announcement = {:a} AND seen != ''", dbx.Params{"a": id}))
+	return delivered, seen
+}
+
+// handleAnnounceReceipt lets the app say that a message reached this phone ("delivered") or was opened ("seen").
+// Only signed-in people can say it; people who never signed in are not counted.
+func handleAnnounceReceipt(e *core.RequestEvent) error {
+	var body struct {
+		State string `json:"state"`
+	}
+	if err := e.BindBody(&body); err != nil || (body.State != "delivered" && body.State != "seen") {
+		return apis.NewBadRequestError("درخواست نامعتبر است", nil)
+	}
+	id := e.Request.PathValue("id")
+	if _, err := e.App.FindRecordById("announcements", id); err != nil {
+		return apis.NewNotFoundError("پیدا نشد", nil)
+	}
+	now := time.Now()
+	r, _ := e.App.FindFirstRecordByFilter("announce_receipts", "announcement = {:a} && user = {:u}",
+		dbx.Params{"a": id, "u": e.Auth.Id})
+	if r == nil {
+		col, err := e.App.FindCollectionByNameOrId("announce_receipts")
+		if err != nil {
+			return err
+		}
+		r = core.NewRecord(col)
+		r.Set("announcement", id)
+		r.Set("user", e.Auth.Id)
+	}
+	if r.GetDateTime("delivered").IsZero() {
+		r.Set("delivered", now)
+	}
+	if body.State == "seen" && r.GetDateTime("seen").IsZero() {
+		r.Set("seen", now)
+	}
+	if err := e.App.Save(r); err != nil {
+		// two phones of one account may report at once; the other one already saved it
+		return e.JSON(http.StatusOK, map[string]any{"ok": true})
+	}
+	return e.JSON(http.StatusOK, map[string]any{"ok": true})
+}
+
+// handleAnnounceReceipts shows the admin who got and who opened one message. For a message sent to chosen people it
+// also lists the ones it has not reached yet.
+func handleAnnounceReceipts(e *core.RequestEvent) error {
+	if _, err := requireAdmin(e); err != nil {
+		return err
+	}
+	id := e.Request.PathValue("id")
+	ann, err := e.App.FindRecordById("announcements", id)
+	if err != nil {
+		return apis.NewNotFoundError("پیدا نشد", nil)
+	}
+	records, err := e.App.FindRecordsByFilter("announce_receipts", "announcement = {:a}", "-created", 200, 0, dbx.Params{"a": id})
+	if err != nil {
+		return err
+	}
+	name := func(userID string) string {
+		u, err := e.App.FindRecordById("users", userID)
+		if err != nil {
+			return userID
+		}
+		if n := u.GetString("name"); n != "" {
+			return n
+		}
+		if p := u.GetString("phone"); p != "" {
+			return p
+		}
+		return userID
+	}
+	millis := func(r *core.Record, field string) int64 {
+		if d := r.GetDateTime(field); !d.IsZero() {
+			return d.Time().UnixMilli()
+		}
+		return 0
+	}
+	reached := map[string]bool{}
+	items := make([]map[string]any, 0, len(records))
+	for _, r := range records {
+		uid := r.GetString("user")
+		reached[uid] = true
+		items = append(items, map[string]any{"user": uid, "name": name(uid), "delivered": millis(r, "delivered"), "seen": millis(r, "seen")})
+	}
+	waiting := []map[string]any{}
+	if t, ok := ann.Get("target").(map[string]any); ok {
+		if users, ok := t["users"].([]any); ok {
+			for _, u := range users {
+				uid, _ := u.(string)
+				if uid == "" || reached[uid] || len(waiting) >= 100 {
+					continue
+				}
+				waiting = append(waiting, map[string]any{"user": uid, "name": name(uid)})
+			}
+		}
+	}
+	delivered, seen := receiptCounts(e.App, id)
+	return e.JSON(http.StatusOK, map[string]any{"delivered": delivered, "seen": seen, "items": items, "waiting": waiting})
 }
 
 // handleAnnounceOff stops a message from being shown to anyone who has not seen it yet.

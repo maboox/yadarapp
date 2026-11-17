@@ -325,6 +325,20 @@ func ensureSchema(app core.App) error {
 		return err
 	}
 
+	// Who received and who opened each message (see announce.go).
+	if _, err := ensureCollection(app, "announce_receipts", func(c *core.Collection) {
+		addField(c, &core.TextField{Name: "announcement", Max: 40, Presentable: true})
+		addField(c, &core.RelationField{Name: "user", CollectionId: users.Id, MaxSelect: 1, CascadeDelete: true})
+		addField(c, &core.DateField{Name: "delivered", Help: "وقتی پیام به گوشی رسید"})
+		addField(c, &core.DateField{Name: "seen", Help: "وقتی کاربر پیام را دید یا باز کرد"})
+		addField(c, &core.AutodateField{Name: "created", OnCreate: true})
+		if !hasIndex(c, "idx_announce_receipts_pair") {
+			c.AddIndex("idx_announce_receipts_pair", true, "announcement, user", "")
+		}
+	}); err != nil {
+		return err
+	}
+
 	// Token rewards of the starter missions: one row per paid mission, so each pays once per account and phone.
 	if _, err := ensureCollection(app, "rewards", func(c *core.Collection) {
 		addField(c, &core.RelationField{Name: "user", CollectionId: users.Id, MaxSelect: 1, CascadeDelete: false})

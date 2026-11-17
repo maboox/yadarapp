@@ -189,6 +189,12 @@ private fun sections() = listOf(
                 "Stats show how much you got done, which categories go well and what tends to slip, over a week, a month or all time. Deleting a reminder also removes its missed entries; what you did stays counted. Group things are not in your stats."),
             where = t("تب «آمار»", "The Stats tab")),
     )),
+    Section(t("دستیار گوشی", "The phone's assistant"), "🎙️", listOf(
+        Topic(Icons.Rounded.Mic, t("یادیمو به‌عنوان دستیار گوشی", "Yadimo as the phone's assistant"),
+            t("• «⚙️ تنظیمات ← دستیار صوتی گوشی ← انتخاب یادیمو به‌عنوان دستیار» صفحهٔ سیستم را باز می‌کند.\n• آنجا «دستیار دیجیتال» را بزن و یادیمو را انتخاب کن.\n• بعد از آن، همان کاری که دستیار گوشی را صدا می‌زد (نگه داشتن دکمهٔ پاور، کشیدن از گوشهٔ صفحه…) نوار ضبط یادیمو را باز می‌کند.\n• بعضی گوشی‌ها (به‌خصوص شیائومی و هوآوی) اجازه نمی‌دهند دستیار خودشان عوض شود؛ آن‌وقت از ویجت صدا یا میان‌بر برنامه استفاده کن.",
+                "• ⚙️ Settings → Phone's voice assistant → Choose Yadimo opens the system screen.\n• There tap “Digital assistant app” and pick Yadimo.\n• After that, whatever called the phone's assistant (holding the power button, swiping from a corner…) opens the Yadimo recorder.\n• Some phones (notably Xiaomi and Huawei) do not let their own assistant be replaced; then use the voice widget or the app shortcut."),
+            where = t("تنظیمات ← دستیار صوتی گوشی", "Settings → Phone's voice assistant")),
+    )),
     Section(t("اگر مشکلی بود", "If something is wrong"), "🛠", listOf(
         Topic(Icons.Rounded.Lightbulb, t("پرسش‌های پرتکرار", "Common questions"),
             t("• اعلان نمی‌آید: «⚙️ تنظیمات ← سلامت اعلان‌ها» را سبز کن و در شیائومی/سامسونگ «اجرای خودکار» را روشن کن.\n• گوشی عوض کردم: وارد همان حساب شو و «همگام‌سازی ابری» را روشن کن؛ یا از «بازیابی» فایل پشتیبان را برگردان.\n• دستیار می‌گوید توکن ندارم: از کارت توکن در تنظیمات بسته بخر، یا از مأموریت‌ها توکن هدیه بگیر.\n• نام کاربری را نمی‌پذیرد: فقط حروف انگلیسی، عدد و _ ؛ ۳ تا ۲۰ حرف؛ و کسی دیگر آن را نگرفته باشد.\n• گروه به‌روز نمی‌شود: دکمهٔ 🔄 را بزن و مطمئن شو اینترنت داری و وارد حسابی.\n• دخل و خرج: دکمهٔ 💰 را نمی‌بینی؟ «⚙️ تنظیمات ← دخل و خرج» را روشن کن. مبلغ را اشتباه شنید؟ روی کارت «اصلاح» را بزن یا بعد از ثبت «برگرداندن».\n• ویجت یادیمو کند است: در «یادیمو و خانه‌اش» روانی را «کم» یا «معمولی» کن.\n• نسخه‌های جدید را روی همین نصب کن تا اطلاعات نماند.",

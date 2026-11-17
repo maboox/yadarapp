@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -128,7 +129,24 @@ object Announce {
         p.edit().putLong("since", newest).putLong("checked", System.currentTimeMillis()).apply()
     }
 
+    /**
+     * Tells the server about a message (delivered when it reached this phone, seen when it was opened) so the admin can
+     * see it in the history. Only for signed-in users; if it fails it is simply tried again with the next message.
+     */
+    fun report(context: Context, id: String, state: String) {
+        val app = context.applicationContext
+        if (id.isBlank() || !Account.isLoggedIn(app)) return
+        val key = "reported_$state"
+        val done = prefs(app).getStringSet(key, emptySet()).orEmpty()
+        if (id in done) return
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            val ok = runCatching { Account.announceReceipt(app, id, state) }.isSuccess
+            if (ok) prefs(app).edit().putStringSet(key, (prefs(app).getStringSet(key, emptySet()).orEmpty() + id).toList().takeLast(60).toSet()).apply()
+        }
+    }
+
     private fun deliver(context: Context, m: Message, inApp: Boolean) {
+        report(context, m.id, "delivered")
         when {
             m.style == "fullscreen" -> { notify(context, m, fullScreen = true); if (inApp) open(context, m) }
             m.style == "notification" -> notify(context, m, fullScreen = false)
@@ -193,6 +211,7 @@ fun AnnounceDialog() {
     val context = LocalContext.current
     val m by Announce.pending.collectAsState()
     val msg = m ?: return
+    LaunchedEffect(msg.id) { Announce.report(context, msg.id, "seen") }
     AlertDialog(onDismissRequest = { Announce.pending.value = null },
         icon = { if (rememberYadimoEnabled()) YadimoView(YadimoMood.WAVE, size = 110.dp) else Icon(Icons.Rounded.Campaign, null) },
         title = { if (msg.title.isNotBlank()) Text(msg.title, textAlign = TextAlign.Center) },
@@ -213,6 +232,7 @@ class AnnounceActivity : ComponentActivity() {
         AppDisplay.load(this)
         Announce.cancelNotification(this)
         val m = runCatching { Announce.Message.of(JSONObject(intent.getStringExtra("m") ?: "")) }.getOrNull() ?: run { finish(); return }
+        Announce.report(this, m.id, "seen")
         setContent {
             YadarTheme(darkOverride = true) {
                 CompositionLocalProvider(LocalLayoutDirection provides if (AppDisplay.language == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -254,6 +274,7 @@ fun AnnounceCard() {
     var sending by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<JSONObject?>(null) }
     val version = remember { runCatching { @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0).versionCode }.getOrDefault(0) }
     SettingsCard(t("پیام به کاربران", "Message to users"), Icons.Rounded.Campaign) {
         OutlinedTextField(title, { title = it.take(80) }, Modifier.fillMaxWidth(), label = { Text(t("عنوان (اختیاری)", "Title (optional)")) }, singleLine = true)
@@ -273,7 +294,9 @@ fun AnnounceCard() {
             Text(if (audience.everyone) t("ارسال به همه", "Send to everyone") else t("ارسال", "Send"))
         }
         result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+        AnnounceHistory { detail = it }
     }
+    detail?.let { AnnounceDetail(it) { detail = null } }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text(if (audience.everyone) t("برای همهٔ کاربران فرستاده شود؟", "Send to every user?") else t("برای این کاربران فرستاده شود؟", "Send to these users?")) },
         text = { Text(audience.summary() + "\n\n" + body) },
@@ -290,6 +313,110 @@ fun AnnounceCard() {
             }
         }) { Text(t("ارسال", "Send")) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(t("انصراف", "Cancel")) } })
+}
+
+/** The latest messages the admin sent, with how many people got and opened each; tap one for the names. */
+@Composable
+private fun AnnounceHistory(onOpen: (JSONObject) -> Unit) {
+    val context = LocalContext.current
+    var items by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun load() { scope.launch {
+        loading = true; error = false
+        val res = runCatching { Account.announceHistory(context).optJSONArray("items") }.getOrNull()
+        if (res == null) error = true else items = (0 until res.length()).map { res.getJSONObject(it) }
+        loading = false
+    } }
+    SettingLabel(t("تاریخچهٔ پیام‌ها", "Message history"))
+    OutlinedButton(onClick = { load() }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+        Text(if (items == null) t("نمایش پیام‌های فرستاده‌شده", "Show sent messages") else t("تازه‌سازی", "Refresh"))
+    }
+    if (error) Text(t("گرفته نشد؛ اینترنت یا به‌روز بودن سرور را بررسی کن.", "Couldn't load; check the connection or that the server is updated."),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    items?.let { list ->
+        if (list.isEmpty()) Text(t("هنوز پیامی نفرستاده‌ای.", "No messages sent yet."), style = MaterialTheme.typography.bodySmall)
+        list.forEach { h ->
+            val zone = java.time.ZoneId.systemDefault()
+            val title = h.optString("title").ifBlank { h.optString("body").take(40) }
+            Surface(onClick = { onOpen(h) }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!h.optBoolean("active")) Text(t("خاموش", "off"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Text(Dates.formatDateTime(h.optLong("created"), zone, AppDisplay.calendar, AppDisplay.language, withYear = false) + " • " +
+                        when (h.optString("style")) { "notification" -> t("اعلان", "notification"); "fullscreen" -> t("صفحهٔ کامل", "full screen"); else -> t("پنجره", "window") },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val audience = h.optInt("audience")
+                    Text("📨 " + t("رسیده به ${n(h.optInt("delivered"))}", "reached ${h.optInt("delivered")}") + "  •  👁 " +
+                        t("دیده ${n(h.optInt("seen"))}", "seen ${h.optInt("seen")}") +
+                        if (audience > 0) "  •  " + t("از ${n(audience)} نفرِ انتخابی", "of $audience chosen") else "",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        Text(t("فقط کاربران واردشده‌ای که نسخهٔ جدید را دارند شمرده می‌شوند.", "Only signed-in users on the new version are counted."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** One message: who got it, who opened it and when; for chosen people also who it has not reached yet. */
+@Composable
+private fun AnnounceDetail(h: JSONObject, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var res by remember { mutableStateOf<JSONObject?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var off by remember { mutableStateOf(!h.optBoolean("active")) }
+    LaunchedEffect(h) { res = runCatching { Account.announceReceipts(context, h.optString("id")) }.getOrNull(); failed = res == null }
+    val zone = java.time.ZoneId.systemDefault()
+    fun time(ms: Long) = Dates.formatDateTime(ms, zone, AppDisplay.calendar, AppDisplay.language, withYear = false)
+    AlertDialog(onDismissRequest = onClose,
+        title = { Text(h.optString("title").ifBlank { t("پیام", "Message") }) },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(h.optString("body"), style = MaterialTheme.typography.bodyMedium)
+                HorizontalDivider()
+                val r = res
+                when {
+                    failed -> Text(t("گرفته نشد.", "Couldn't load."), color = MaterialTheme.colorScheme.error)
+                    r == null -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    else -> {
+                        Text("📨 " + t("رسیده به ${n(r.optInt("delivered"))} نفر", "Reached ${r.optInt("delivered")}") + "  •  👁 " +
+                            t("${n(r.optInt("seen"))} نفر دیده‌اند", "${r.optInt("seen")} opened it"), fontWeight = FontWeight.Bold)
+                        val items = r.optJSONArray("items")
+                        for (i in 0 until (items?.length() ?: 0)) {
+                            val row = items!!.getJSONObject(i)
+                            val seen = row.optLong("seen")
+                            Column {
+                                Text((if (seen > 0) "👁 " else "📨 ") + row.optString("name"))
+                                Text(
+                                    if (seen > 0) t("دیده: ", "Seen: ") + time(seen) else t("رسیده، هنوز ندیده: ", "Reached, not opened: ") + time(row.optLong("delivered")),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        val waiting = r.optJSONArray("waiting")
+                        if ((waiting?.length() ?: 0) > 0) {
+                            HorizontalDivider()
+                            Text(t("هنوز نرسیده: ", "Not reached yet: ") + (0 until waiting!!.length()).joinToString(t("، ", ", ")) { waiting.getJSONObject(it).optString("name") },
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if ((items?.length() ?: 0) == 0 && (waiting?.length() ?: 0) == 0)
+                            Text(t("هنوز به کسی نرسیده. گوشی‌ها هر چند ساعت یک‌بار می‌پرسند.", "Not reached anyone yet; phones ask every few hours."),
+                                style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(t("بستن", "Close")) } },
+        dismissButton = {
+            if (!off) TextButton(onClick = { scope.launch { if (runCatching { Account.announceOff(context, h.optString("id")) }.isSuccess) off = true } }) {
+                Text(t("خاموش کردن پیام", "Switch off"), color = MaterialTheme.colorScheme.error)
+            } else Text(t("خاموش است", "Switched off"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        })
 }
 
 /** Who a message goes to. Empty choices mean everyone. */
