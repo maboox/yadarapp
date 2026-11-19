@@ -9,6 +9,11 @@ const T_DEFS = `
   <linearGradient id="acc-gray" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#d9dcea"/><stop offset=".5" stop-color="#8d93ad"/><stop offset="1" stop-color="#4c516b"/></linearGradient>
   <linearGradient id="acc-joker" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#b9f5a6"/><stop offset=".5" stop-color="#4ccf5e"/><stop offset="1" stop-color="#1c7a33"/></linearGradient>
   <linearGradient id="acc-navy" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#6f8fe0"/><stop offset=".5" stop-color="#2e4fa8"/><stop offset="1" stop-color="#16285e"/></linearGradient>
+  <linearGradient id="acc-ginger" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#ffc58a"/><stop offset=".5" stop-color="#e0792b"/><stop offset="1" stop-color="#8f3d12"/></linearGradient>
+  <linearGradient id="acc-brown" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#e0b27c"/><stop offset=".5" stop-color="#a8703a"/><stop offset="1" stop-color="#5c3517"/></linearGradient>
+  <linearGradient id="acc-tan" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#f3dfb4"/><stop offset=".5" stop-color="#cfae72"/><stop offset="1" stop-color="#8d7240"/></linearGradient>
+  <linearGradient id="acc-wing" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff" stop-opacity=".95"/><stop offset=".5" stop-color="#ffd2f0" stop-opacity=".9"/><stop offset="1" stop-color="#b7a2ff" stop-opacity=".85"/></linearGradient>
+  <linearGradient id="acc-visor" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#cfeaff" stop-opacity=".55"/><stop offset="1" stop-color="#5a8fe0" stop-opacity=".2"/></linearGradient>
   <linearGradient id="acc-saber" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#7ef0ff" stop-opacity="0"/><stop offset=".5" stop-color="#7ef0ff"/><stop offset="1" stop-color="#7ef0ff" stop-opacity="0"/></linearGradient>`;
 
 const mirrorX = d => d.replace(/(-?\d+\.?\d*)\s+(-?\d+\.?\d*)/g, (m, x, y) => `${600 - Number(x)} ${y}`);
@@ -96,6 +101,44 @@ const COSTUMES = {
       <path d="M146 212 Q218 180 300 184 Q382 180 454 212 L446 228 Q380 198 300 202 Q220 198 154 228Z" fill="url(#gold)"/>
       <circle cx="300" cy="146" r="22" fill="url(#acc-white)"/><rect x="288" y="160" width="24" height="14" rx="5" fill="url(#acc-white)"/><circle cx="292" cy="144" r="5" fill="#26223c"/><circle cx="308" cy="144" r="5" fill="#26223c"/>`,
     face: () => `<path d="M206 236 L282 258M318 258 L420 224" stroke="#1b1830" stroke-width="6" fill="none" stroke-linecap="round"/><ellipse cx="252" cy="272" rx="32" ry="30" fill="url(#acc-black)"/>${shine(240, 260, 8, 5, -20, .3)}`},
+  astro: {n: 'کیهان‌نورد',
+    head: () => `<path d="M170 262 C158 84 442 84 430 262 Q300 224 170 262Z" fill="url(#acc-white)"/><path d="M176 244 Q300 206 424 244" stroke="#b7c3e6" stroke-width="7" fill="none"/>
+      <rect x="286" y="46" width="28" height="60" rx="12" fill="url(#acc-silver)"/><circle cx="300" cy="42" r="15" fill="url(#acc-red)"/>${shine(236, 134, 14, 34, 32, .7)}`,
+    face: () => `<ellipse cx="300" cy="294" rx="128" ry="104" fill="url(#acc-visor)"/><ellipse cx="300" cy="294" rx="128" ry="104" fill="none" stroke="url(#acc-white)" stroke-width="13"/>
+      <ellipse cx="300" cy="294" rx="128" ry="104" fill="none" stroke="#9fb0d8" stroke-width="3" opacity=".6"/>${shine(226, 230, 22, 42, 40, .55)}`,
+    chest: r => { const [x, y] = chestAt(r); return `<rect x="${x - 48}" y="${y - 22}" width="96" height="44" rx="14" fill="url(#acc-white)"/><circle cx="${x - 22}" cy="${y}" r="9" fill="url(#acc-red)"/><circle cx="${x + 6}" cy="${y}" r="9" fill="url(#acc-blue)"/><rect x="${x + 20}" y="${y - 7}" width="20" height="14" rx="4" fill="#3b4a78"/>`; }},
+  viking: {n: 'وایکینگ',
+    head: () => `<path d="M184 222 C176 104 424 104 416 222 Q300 240 184 222Z" fill="url(#acc-silver)"/><path d="M186 202 Q300 230 414 202" stroke="#8b94ac" stroke-width="7" fill="none"/>
+      <path d="M192 176 Q106 168 88 84 Q150 116 182 132 Q164 150 204 190Z" fill="url(#acc-white)" stroke="#d9cbf7" stroke-width="3"/><path d="${mirrorX('M192 176 Q106 168 88 84 Q150 116 182 132 Q164 150 204 190Z')}" fill="url(#acc-white)" stroke="#d9cbf7" stroke-width="3"/>
+      <rect x="292" y="196" width="16" height="34" rx="6" fill="#8b94ac"/>${shine(238, 146, 12, 30, 30, .5)}`,
+    face: () => `<path d="M200 306 Q204 390 246 442 Q300 500 354 442 Q396 390 400 306 Q378 332 344 326 Q322 316 300 322 Q278 316 256 326 Q222 332 200 306Z" fill="url(#acc-ginger)"/>
+      <path d="M244 396 Q300 430 356 396M236 424 Q300 474 364 424" stroke="#ffd3a1" stroke-opacity=".5" stroke-width="6" fill="none" stroke-linecap="round"/>`},
+  cowboy: {n: 'کابوی',
+    head: () => `${soft(300, 206, 160, 16)}<path d="M120 206 Q130 168 196 176 Q232 160 300 168 Q368 160 404 176 Q470 168 480 206 Q430 244 300 238 Q170 244 120 206Z" fill="url(#acc-brown)"/>
+      <path d="M200 190 C196 120 236 94 270 112 Q300 128 330 112 C364 94 404 120 400 190 Q300 214 200 190Z" fill="url(#acc-brown)"/><path d="M200 184 Q300 210 400 184 L402 204 Q300 232 198 204Z" fill="#3a2410"/>
+      <circle cx="300" cy="200" r="9" fill="url(#gold)"/>${shine(240, 136, 10, 22, 30, .4)}`,
+    chest: r => { const [x, y] = chestAt(r); return `<path d="M${x - 58} ${y - 40} Q${x} ${y - 6} ${x + 58} ${y - 40} L${x + 28} ${y + 24} Q${x} ${y + 46} ${x - 28} ${y + 24}Z" fill="url(#acc-red)"/>
+      <g fill="#fff" opacity=".85"><circle cx="${x - 24}" cy="${y - 20}" r="4"/><circle cx="${x}" cy="${y - 8}" r="4"/><circle cx="${x + 24}" cy="${y - 20}" r="4"/><circle cx="${x - 10}" cy="${y + 12}" r="4"/><circle cx="${x + 12}" cy="${y + 14}" r="4"/></g>`; }},
+  sherlock: {n: 'کارآگاه',
+    head: () => `${soft(300, 206, 150, 14)}<path d="M178 214 C168 112 432 112 422 214 Q300 236 178 214Z" fill="url(#acc-tan)"/>
+      <path d="M216 150 Q300 130 384 150M204 184 Q300 164 396 184" stroke="#8d7240" stroke-width="6" fill="none" opacity=".6" stroke-linecap="round"/>
+      <path d="M178 214 Q100 214 86 244 Q150 250 214 232Z" fill="url(#acc-tan)"/><path d="M422 214 Q500 214 514 244 Q450 250 386 232Z" fill="url(#acc-tan)"/>
+      <path d="M300 130 Q300 104 326 100" stroke="#5c3517" stroke-width="9" fill="none" stroke-linecap="round"/><circle cx="330" cy="99" r="10" fill="#5c3517"/>${shine(240, 144, 12, 24, 30, .45)}`,
+    face: () => `<circle cx="352" cy="270" r="40" fill="#cfeaff" fill-opacity=".22" stroke="url(#gold)" stroke-width="9"/><path d="M382 300 L420 342" stroke="url(#gold)" stroke-width="11" stroke-linecap="round"/>${shine(338, 254, 10, 6, -30, .8)}`},
+  fairy: {n: 'پری',
+    back: r => { const w = r ? 'M258 366 Q150 304 142 212 Q226 238 262 330 Z M262 384 Q172 396 154 462 Q226 462 266 410Z'
+                              : 'M190 330 Q60 262 56 150 Q160 170 206 270 Z M196 354 Q84 372 62 470 Q166 470 214 394Z';
+      return `<g opacity=".95"><path d="${w}" fill="url(#acc-wing)" stroke="#fff" stroke-opacity=".7" stroke-width="4"/><path d="${mirrorX(w)}" fill="url(#acc-wing)" stroke="#fff" stroke-opacity=".7" stroke-width="4"/></g>`; },
+    head: () => `<path d="M206 196 Q300 170 394 196" stroke="url(#gold)" stroke-width="9" fill="none" stroke-linecap="round"/>
+      <polygon points="${star5(300, 150, 36, 16)}" fill="url(#gold)"/><circle cx="300" cy="150" r="9" fill="url(#acc-red)"/>
+      <polygon points="${star5(228, 188, 15, 7)}" fill="url(#gold)"/><polygon points="${star5(372, 188, 15, 7)}" fill="url(#gold)"/>${shine(286, 136, 8, 6, 0, .8)}`,
+    face: () => `<g fill="#fff" opacity=".9"><polygon points="${star5(206, 292, 9, 4)}"/><polygon points="${star5(398, 292, 9, 4)}"/></g>`},
+  pahlavan: {n: 'پهلوان',
+    head: () => `<path d="M186 222 C176 100 424 100 414 222 Q300 238 186 222Z" fill="url(#gold)"/><path d="M188 204 Q300 232 412 204" stroke="#8a5a00" stroke-width="7" fill="none"/>
+      <path d="M300 112 L300 62" stroke="#8a5a00" stroke-width="12" stroke-linecap="round"/><path d="M300 74 Q360 56 372 112 Q330 90 300 108Z" fill="url(#acc-red)"/><path d="M300 74 Q240 56 228 112 Q270 90 300 108Z" fill="url(#acc-red)"/>
+      <circle cx="300" cy="60" r="11" fill="url(#gold)"/>${shine(236, 140, 12, 30, 30, .55)}`,
+    face: () => `<path d="M300 300 Q270 282 226 304 Q254 334 300 322 Q346 334 374 304 Q330 282 300 300Z" fill="#2a1a12"/><path d="M252 300 Q268 292 284 298" stroke="#fff" stroke-opacity=".22" stroke-width="5" fill="none"/>`,
+    chest: r => { const [x, y] = chestAt(r); return `<circle cx="${x}" cy="${y}" r="34" fill="url(#gold)"/><circle cx="${x}" cy="${y}" r="25" fill="url(#acc-red)"/><polygon points="${star5(x, y, 19, 8)}" fill="url(#gold)"/>`; }},
 };
 
 const TITEMS = {

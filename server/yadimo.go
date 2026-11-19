@@ -30,6 +30,8 @@ var yadimoTiers = map[string]string{
 	"costume:straw": "costume", "costume:ice": "costume", "costume:thor": "costume",
 	"costume:elf": "costume", "costume:graywiz": "costume", "costume:joker": "costume", "costume:wed": "costume",
 	"costume:saiyan": "costume", "costume:hero": "costume",
+	"costume:astro": "costume", "costume:viking": "costume", "costume:cowboy": "costume",
+	"costume:sherlock": "costume", "costume:fairy": "costume", "costume:pahlavan": "costume",
 
 	// Earned, not sold: these open at a level (see yadimoLevels).
 	"hat:cap": "level", "glass:sun": "level", "neck:scarf": "level", "hat:crown": "level", "hat:wizard": "level",

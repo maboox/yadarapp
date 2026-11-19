@@ -25,7 +25,7 @@ object YadimoShop {
             "item:cup", "item:phone", "item:flag").forEach { put(it, "basic") }
         listOf("hat:phones", "hat:grad", "hat:flowers", "glass:star", "glass:heart", "neck:medal",
             "item:wand", "item:balloon", "titem:hammer", "titem:shield", "titem:ball", "titem:saber", "titem:staff").forEach { put(it, "special") }
-        listOf("bat", "plumber", "spider", "iron", "straw", "ice", "thor", "elf", "graywiz", "joker", "wed", "saiyan", "hero")
+        listOf("bat", "plumber", "spider", "iron", "straw", "ice", "thor", "elf", "graywiz", "joker", "wed", "saiyan", "hero", "astro", "viking", "cowboy", "sherlock", "fairy", "pahlavan")
             .forEach { put("costume:$it", "costume") }
         defaultLevels.keys.forEach { put(it, "level") }
     }
