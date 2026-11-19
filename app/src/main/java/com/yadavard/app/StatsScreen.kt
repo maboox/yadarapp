@@ -29,9 +29,10 @@ import java.time.ZoneId
 
 private enum class Period(val days: Int?) { WEEK(7), MONTH(30), QUARTER(90), ALL(null) }
 
-private class Tally(var done: Int = 0, var missed: Int = 0) {
-    val total get() = done + missed
-    val rate get() = if (total == 0) null else done * 100 / total
+/** [done] on time, [late] done from the day after it was due, [missed] not done. The rate counts late ones as done. */
+private class Tally(var done: Int = 0, var missed: Int = 0, var late: Int = 0) {
+    val total get() = done + late + missed
+    val rate get() = if (total == 0) null else (done + late) * 100 / total
 }
 
 private class TaskRow(val id: Long, val title: String, val category: String, val reminder: Reminder?, val tally: Tally)
@@ -64,21 +65,21 @@ fun StatsScreen(items: List<Reminder>, now: Long, padding: PaddingValues) {
         history.forEach { h ->
             val row = map.getOrPut(h.reminderId) { TaskRow(h.reminderId, byId[h.reminderId]?.title ?: h.title,
                 byId[h.reminderId]?.category ?: h.category, byId[h.reminderId], Tally()) }
-            if (h.done) row.tally.done++ else row.tally.missed++
+            if (h.late) row.tally.late++ else if (h.done) row.tally.done++ else row.tally.missed++
         }
         if (period == Period.ALL) items.forEach { r ->
             val row = map.getOrPut(r.id) { TaskRow(r.id, r.title, r.category, r, Tally()) }
-            row.tally.done = maxOf(row.tally.done, r.completedCount)
+            row.tally.done += maxOf(0, r.completedCount - row.tally.done - row.tally.late)
             row.tally.missed = maxOf(row.tally.missed, r.missedCount)
         }
         map.values.filter { it.tally.total > 0 }
     }
-    val total = remember(rows) { Tally(rows.sumOf { it.tally.done }, rows.sumOf { it.tally.missed }) }
+    val total = remember(rows) { Tally(rows.sumOf { it.tally.done }, rows.sumOf { it.tally.missed }, rows.sumOf { it.tally.late }) }
     val active = items.count { !it.done }
     val waiting = items.count { it.needsAttention(now) }
     val byCategory = remember(rows, items) {
         val map = linkedMapOf<String, Pair<Tally, Int>>()
-        rows.forEach { row -> val e = map.getOrPut(row.category) { Tally() to 0 }; e.first.done += row.tally.done; e.first.missed += row.tally.missed }
+        rows.forEach { row -> val e = map.getOrPut(row.category) { Tally() to 0 }; e.first.done += row.tally.done; e.first.missed += row.tally.missed; e.first.late += row.tally.late }
         items.filter { !it.done }.forEach { r -> val e = map.getOrPut(r.category) { Tally() to 0 }; map[r.category] = e.first to e.second + 1 }
         map.entries.sortedByDescending { it.value.first.total * 1000 + it.value.second }
     }
@@ -90,6 +91,7 @@ fun StatsScreen(items: List<Reminder>, now: Long, padding: PaddingValues) {
 
     val doneColor = MaterialTheme.colorScheme.secondary
     val missedColor = MaterialTheme.colorScheme.error
+    val lateColor = LateColor
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp,
         top = padding.calculateTopPadding() + 12.dp, bottom = padding.calculateBottomPadding() + 24.dp),
@@ -113,21 +115,22 @@ fun StatsScreen(items: List<Reminder>, now: Long, padding: PaddingValues) {
             Column {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile(t("انجام‌شده", "Done"), n(total.done), Icons.Rounded.CheckCircle, doneColor, Modifier.weight(1f))
+                Tile(t("با تعویق", "Done late"), n(total.late), Icons.Rounded.Schedule, lateColor, Modifier.weight(1f))
                 Tile(t("انجام‌نشده", "Not done"), n(total.missed), Icons.Rounded.EventBusy, missedColor, Modifier.weight(1f))
-                Tile(t("نرخ انجام", "Done rate"), total.rate?.let(::pct) ?: "—",
-                    Icons.Rounded.Insights, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile(t("نرخ انجام", "Done rate"), total.rate?.let(::pct) ?: "—",
+                    Icons.Rounded.Insights, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                 Tile(t("یادآوری فعال", "Active"), n(active), Icons.Rounded.NotificationsActive, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
                 Tile(t("در انتظار انجام", "Waiting"), n(waiting), Icons.Rounded.ErrorOutline, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
             }
             }
         }
-        item { Legend(doneColor, missedColor) }
+        item { Legend(doneColor, lateColor, missedColor) }
         if (period != Period.ALL || history.isNotEmpty()) item {
             StatsCard(t("روند", "Trend"), Icons.Rounded.BarChart) {
-                TrendChart(history, period, today, zone, doneColor, missedColor)
+                TrendChart(history, period, today, zone, doneColor, missedColor, lateColor)
             }
         }
         if (total.total == 0 && active == 0) item {
@@ -146,7 +149,7 @@ fun StatsScreen(items: List<Reminder>, now: Long, padding: PaddingValues) {
                             Counts(tally, open)
                         }
                         Spacer(Modifier.height(5.dp))
-                        SplitBar(tally, doneColor, missedColor)
+                        SplitBar(tally, doneColor, lateColor, missedColor)
                     }
                 }
             }
@@ -169,7 +172,7 @@ fun StatsScreen(items: List<Reminder>, now: Long, padding: PaddingValues) {
                             Counts(row.tally, null)
                         }
                         Spacer(Modifier.height(5.dp))
-                        SplitBar(row.tally, doneColor, missedColor)
+                        SplitBar(row.tally, doneColor, lateColor, missedColor)
                     }
                 }
                 if (recurring.size > 12) TextButton(onClick = { showAllTasks = !showAllTasks }) {
@@ -198,9 +201,10 @@ private fun Tile(label: String, value: String, icon: ImageVector, color: Color, 
 private fun StatsCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) = SettingsCard(title, icon, content = content)
 
 @Composable
-private fun Legend(doneColor: Color, missedColor: Color) {
+private fun Legend(doneColor: Color, lateColor: Color, missedColor: Color) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         LegendItem(doneColor, Icons.Rounded.CheckCircle, t("انجام شد", "Done"))
+        LegendItem(lateColor, Icons.Rounded.Schedule, t("با تعویق", "Late"))
         LegendItem(missedColor, Icons.Rounded.EventBusy, t("انجام نشد", "Not done"))
     }
 }
@@ -223,6 +227,11 @@ private fun Counts(tally: Tally, open: Int?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(14.dp))
         Text(n(tally.done), style = MaterialTheme.typography.labelLarge)
+        if (tally.late > 0) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Rounded.Schedule, null, tint = LateColor, modifier = Modifier.size(14.dp))
+            Text(n(tally.late), style = MaterialTheme.typography.labelLarge)
+        }
         Spacer(Modifier.width(8.dp))
         Icon(Icons.Rounded.Close, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
         Text(n(tally.missed), style = MaterialTheme.typography.labelLarge)
@@ -236,18 +245,19 @@ private fun Counts(tally: Tally, open: Int?) {
 
 /** Thin done/not-done bar with a small gap between the two parts. */
 @Composable
-private fun SplitBar(tally: Tally, doneColor: Color, missedColor: Color) {
+private fun SplitBar(tally: Tally, doneColor: Color, lateColor: Color, missedColor: Color) {
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(if (tally.total == 0) track else Color.Transparent),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         if (tally.done > 0) Box(Modifier.weight(tally.done.toFloat()).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(doneColor))
+        if (tally.late > 0) Box(Modifier.weight(tally.late.toFloat()).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(lateColor))
         if (tally.missed > 0) Box(Modifier.weight(tally.missed.toFloat()).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(missedColor))
     }
 }
 
 /** Columns per day (or per week for longer periods); tap a column to read its numbers. */
 @Composable
-private fun TrendChart(history: List<HistoryEntry>, period: Period, today: LocalDate, zone: ZoneId, doneColor: Color, missedColor: Color) {
+private fun TrendChart(history: List<HistoryEntry>, period: Period, today: LocalDate, zone: ZoneId, doneColor: Color, missedColor: Color, lateColor: Color) {
     val weekly = period == Period.QUARTER || period == Period.ALL
     val count = when (period) { Period.WEEK -> 7; Period.MONTH -> 30; else -> 12 }
     val buckets = remember(history, period, today) {
@@ -256,30 +266,35 @@ private fun TrendChart(history: List<HistoryEntry>, period: Period, today: Local
             val from = Dates.startOfDay(start, zone)
             val to = Dates.startOfDay(if (weekly) start.plusDays(7) else start.plusDays(1), zone)
             val inside = history.filter { it.recordedAt in from until to }
-            Triple(start, inside.count { it.done }, inside.count { !it.done })
+            listOf(start, inside.count { it.done && !it.late }, inside.count { !it.done }, inside.count { it.late })
         }
     }
-    val max = (buckets.maxOfOrNull { it.second + it.third } ?: 0).coerceAtLeast(1)
-    var selected by remember(period) { mutableIntStateOf(buckets.indexOfLast { it.second + it.third > 0 }) }
+    // each bucket: start day, done on time, not done, done late
+    val max = (buckets.maxOfOrNull { (it[1] as Int) + (it[2] as Int) + (it[3] as Int) } ?: 0).coerceAtLeast(1)
+    var selected by remember(period) { mutableIntStateOf(buckets.indexOfLast { (it[1] as Int) + (it[2] as Int) + (it[3] as Int) > 0 }) }
     val sel = buckets.getOrNull(selected)
-    Text(sel?.let { (start, d, m) ->
+    Text(sel?.let { b ->
+        val start = b[0] as LocalDate; val d = b[1] as Int; val m = b[2] as Int; val l = b[3] as Int
         val label = if (weekly) t("هفتهٔ ", "Week of ") + Dates.formatDate(start, AppDisplay.calendar, AppDisplay.language, withYear = false)
             else Dates.friendlyDay(start, today, AppDisplay.calendar, AppDisplay.language)
-        "$label: " + t("${n(d)} انجام شد، ${n(m)} انجام نشد", "$d done, $m not done")
+        "$label: " + t("${n(d)} انجام شد، ${n(l)} با تعویق، ${n(m)} انجام نشد", "$d done, $l late, $m not done")
     } ?: t("روی ستون‌ها بزن تا عددشان را ببینی", "Tap a column to see its numbers"),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(if (count > 12) 2.dp else 6.dp),
         verticalAlignment = Alignment.Bottom) {
-        buckets.forEachIndexed { i, (_, d, m) ->
+        buckets.forEachIndexed { i, b ->
+            val d = b[1] as Int; val m = b[2] as Int; val l = b[3] as Int
             val highlight = i == selected
             Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp))
                 .background(if (highlight) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f) else Color.Transparent)
                 .clickable { selected = i }, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
                 if (m > 0) Box(Modifier.fillMaxWidth().height((110f * m / max).coerceAtLeast(3f).dp)
                     .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(missedColor))
+                if (l > 0) Box(Modifier.fillMaxWidth().height((110f * l / max).coerceAtLeast(3f).dp)
+                    .clip(RoundedCornerShape(topStart = if (m > 0) 0.dp else 4.dp, topEnd = if (m > 0) 0.dp else 4.dp)).background(lateColor))
                 if (d > 0) Box(Modifier.fillMaxWidth().height((110f * d / max).coerceAtLeast(3f).dp)
-                    .clip(RoundedCornerShape(topStart = if (m > 0) 0.dp else 4.dp, topEnd = if (m > 0) 0.dp else 4.dp)).background(doneColor))
-                if (d + m == 0) Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    .clip(RoundedCornerShape(topStart = if (m + l > 0) 0.dp else 4.dp, topEnd = if (m + l > 0) 0.dp else 4.dp)).background(doneColor))
+                if (d + m + l == 0) Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant))
             }
         }
     }

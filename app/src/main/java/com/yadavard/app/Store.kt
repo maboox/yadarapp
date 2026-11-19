@@ -314,7 +314,11 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
         writableDatabase.insertOrThrow("history", null, ContentValues().apply {
             put("reminder_id", r.id); put("title", r.title); put("category", r.category)
             put("repeating", if (r.unit != RepeatUnit.NONE) 1 else 0); put("occurrence_at", occurrenceAt)
-            put("outcome", if (done) "DONE" else "MISSED"); put("recorded_at", now)
+            // done from the day after it was due = "LATE" (still a done outcome everywhere except the third colour in the stats)
+            val zone = r.zoneId
+            val late = done && java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+                .isAfter(java.time.Instant.ofEpochMilli(occurrenceAt).atZone(zone).toLocalDate())
+            put("outcome", if (late) "LATE" else if (done) "DONE" else "MISSED"); put("recorded_at", now)
         })
     }
 
@@ -341,8 +345,9 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
         buildList {
             while (c.moveToNext()) add(HistoryEntry(c.getLong(c.getColumnIndexOrThrow("reminder_id")), c.getString(c.getColumnIndexOrThrow("title")),
                 c.getString(c.getColumnIndexOrThrow("category")), c.getInt(c.getColumnIndexOrThrow("repeating")) == 1,
-                c.getLong(c.getColumnIndexOrThrow("occurrence_at")), c.getString(c.getColumnIndexOrThrow("outcome")) == "DONE",
-                c.getLong(c.getColumnIndexOrThrow("recorded_at"))))
+                c.getLong(c.getColumnIndexOrThrow("occurrence_at")),
+                c.getString(c.getColumnIndexOrThrow("outcome")).let { it == "DONE" || it == "LATE" },
+                c.getLong(c.getColumnIndexOrThrow("recorded_at")), c.getString(c.getColumnIndexOrThrow("outcome")) == "LATE"))
         }
     }
 }

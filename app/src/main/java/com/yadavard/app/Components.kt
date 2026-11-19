@@ -125,6 +125,7 @@ private fun ReminderCardBody(entry: Entry, now: Long, actions: ReminderActions, 
     val zone = r.zoneId
     var menu by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
+    val late = r.done && r.doneLate
     Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, tonalElevation = 0.dp, shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.combinedClickable(onClick = { actions.open(r) }, onLongClick = { menu = true })
@@ -143,7 +144,7 @@ private fun ReminderCardBody(entry: Entry, now: Long, actions: ReminderActions, 
                         color = if (r.done) scheme.onSurfaceVariant else scheme.onSurface)
                 }
                 Spacer(Modifier.height(3.dp))
-                val timeColor = if (entry.attention) scheme.error else scheme.onSurfaceVariant
+                val timeColor = if (entry.attention) scheme.error else if (late) LateColor else scheme.onSurfaceVariant
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (entry.attention) Icons.Rounded.ErrorOutline else Icons.Rounded.Schedule, null, tint = timeColor, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
@@ -154,7 +155,7 @@ private fun ReminderCardBody(entry: Entry, now: Long, actions: ReminderActions, 
                             append(t("انجام نشد ", "Not done "))
                             if (r.completedAt > 0) append(Dates.relative(r.completedAt, now, AppDisplay.language))
                         } else if (r.done) {
-                            append(t("انجام شد ", "Done "))
+                            append(if (late) t("با تعویق انجام شد ", "Done late ") else t("انجام شد ", "Done "))
                             if (r.completedAt > 0) append(Dates.relative(r.completedAt, now, AppDisplay.language))
                         } else {
                             if (showDate || date != today) append(Dates.friendlyDay(date, today, AppDisplay.calendar, AppDisplay.language)).append(" ")
@@ -200,7 +201,7 @@ private fun ReminderCardBody(entry: Entry, now: Long, actions: ReminderActions, 
             } else {
                 // Tapping the tick again un-ticks it.
                 IconButton(onClick = { actions.reopen(r) }) {
-                    Icon(Icons.Rounded.CheckCircle, t("برگرداندن به یادآوری‌ها", "Back to reminders"), tint = scheme.secondary)
+                    Icon(Icons.Rounded.CheckCircle, t("برگرداندن به یادآوری‌ها", "Back to reminders"), tint = if (late) LateColor else scheme.secondary)
                 }
             }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {

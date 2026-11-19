@@ -212,6 +212,9 @@ fun YadarTheme(darkOverride: Boolean? = null, content: @Composable () -> Unit) {
         content = content)
 }
 
+/** "Done late" (from the day after it was due): between the green of done and the red of not done. */
+val LateColor = Color(0xFFE0A100)
+
 /** Human description of a repeat rule, e.g. "Every 2 weeks · Sat, Tue". */
 fun repeatLabel(r: Reminder): String {
     val every = r.every

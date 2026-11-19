@@ -72,6 +72,12 @@ data class Reminder(
     val doneBy: String = "",
 ) {
     val inGroup: Boolean get() = groupId.isNotEmpty()
+    /** A finished one-time reminder that was done from the day after it was due. Done on the day itself (or earlier) is on time. */
+    val doneLate: Boolean get() {
+        if (!done || missed || unit != RepeatUnit.NONE || nextAt <= 0 || completedAt <= 0) return false
+        val dueDay = Instant.ofEpochMilli(nextAt).atZone(zoneId).toLocalDate()
+        return Instant.ofEpochMilli(completedAt).atZone(zoneId).toLocalDate().isAfter(dueDay)
+    }
     val repeating: Boolean get() = unit != RepeatUnit.NONE && unit != RepeatUnit.AFTER_DONE_DAYS
     /** Repeats at least once every day (hourly, daily or every weekday); such routines are not "events" on a calendar. */
     val isDaily: Boolean get() = unit == RepeatUnit.HOURS || (unit == RepeatUnit.DAYS && every == 1) ||
@@ -91,7 +97,9 @@ data class Reminder(
 
 /** One recorded outcome of a reminder occurrence (done or missed), for the stats. */
 data class HistoryEntry(val reminderId: Long, val title: String, val category: String, val repeating: Boolean,
-                        val occurrenceAt: Long, val done: Boolean, val recordedAt: Long)
+                        val occurrenceAt: Long, val done: Boolean, val recordedAt: Long,
+                        /** Done, but only from the day after it was due ("done late"); counts as done everywhere else. */
+                        val late: Boolean = false)
 
 /** A free-form note (not a reminder): title, text, colour and optional pin. */
 data class Note(
