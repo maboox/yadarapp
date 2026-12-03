@@ -373,6 +373,7 @@ class BootReceiver : BroadcastReceiver() {
                 WidgetUpdater.update(context)
                 YadimoTalk.schedule(context)
                 Announce.schedule(context)
+                Relations.schedule(context)
             } finally { pending.finish() }
         }.start()
     }

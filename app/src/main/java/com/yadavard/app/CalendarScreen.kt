@@ -41,6 +41,11 @@ fun CalendarScreen(items: List<Reminder>, now: Long, padding: PaddingValues, sel
         }
         map.mapValues { it.value.toList() } to important.toSet()
     }
+    // official days off (Iranian national and religious ones) in red, like Fridays
+    val holidays = remember(month, cal) {
+        val first = Dates.monthStart(month, cal).minusDays(7)
+        Occasions.holidays((0 until 50).map { first.plusDays(it.toLong()) })
+    }
     val dayEntries = remember(items, selected, now) {
         val s = Dates.startOfDay(selected, zone)
         val e = Dates.startOfDay(selected.plusDays(1), zone)
@@ -61,10 +66,11 @@ fun CalendarScreen(items: List<Reminder>, now: Long, padding: PaddingValues, sel
         item(key = "grid") {
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 1.dp) {
                 Box(Modifier.padding(10.dp)) {
-                    MonthGrid(month, selected, onSelect, { month = it }, marks.first, importantDays = marks.second)
+                    MonthGrid(month, selected, onSelect, { month = it }, marks.first, importantDays = marks.second, holidays = holidays)
                 }
             }
         }
+        item(key = "dayInfo") { DayInfoCard(selected) }
         item(key = "dayTitle") {
             SectionHeader(Dates.friendlyDay(selected, LocalDate.now(zone), cal, AppDisplay.language).let {
                 if (selected == LocalDate.now(zone) || selected == LocalDate.now(zone).plusDays(1))
@@ -77,6 +83,45 @@ fun CalendarScreen(items: List<Reminder>, now: Long, padding: PaddingValues, sel
         }
         items(dayEntries, key = { "${it.reminder.id}_${it.at}" }) { e ->
             ReminderCard(e, now, actions, Modifier.animateItem(), showDate = false)
+        }
+    }
+}
+
+/**
+ * What the selected day is, apart from the reminders: its date in the three calendars and the occasions that fall on
+ * it (religious, national, international). Official days off are marked; the Hijri ones can differ by a day.
+ */
+@Composable
+private fun DayInfoCard(day: LocalDate) {
+    val lang = AppDisplay.language
+    val events = remember(day) { Occasions.on(day) }
+    val friday = day.dayOfWeek == java.time.DayOfWeek.FRIDAY
+    val off = friday || events.any { it.holiday }
+    val scheme = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(Dates.weekdayName(day.dayOfWeek, lang), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
+                    color = if (off) scheme.error else scheme.onSurface)
+                if (off) Text(t("تعطیل", "Day off"), style = MaterialTheme.typography.labelMedium, color = scheme.error)
+            }
+            CalendarSystem.entries.forEach { c ->
+                Row {
+                    Text(Dates.calendarName(c, lang), Modifier.width(64.dp), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                    Text(Dates.formatDate(day, c, lang), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (events.isNotEmpty()) HorizontalDivider()
+            events.forEach { e ->
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(when (e.calendar) { CalendarSystem.HIJRI -> "🌙"; CalendarSystem.PERSIAN -> "🇮🇷"; else -> "🌍" }, Modifier.width(28.dp))
+                    Text(e.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (e.holiday) scheme.error else scheme.onSurface)
+                }
+            }
+            if (events.any { it.calendar == CalendarSystem.HIJRI }) Text(
+                t("تاریخ‌های قمری محاسبه می‌شوند و ممکن است با رؤیت هلال یک روز فرق کنند (در تنظیمات می‌توانی یک روز جلو یا عقب ببری).",
+                    "Hijri dates are calculated and can differ by a day from moon sighting (shift them in Settings)."),
+                style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
     }
 }

@@ -68,6 +68,19 @@ object Finance {
         return c
     }
 
+    /** The categories the user (or the assistant) made. */
+    fun customCategories(context: Context): List<FCat> = customList(context).toList()
+
+    /** Removes a category of the user's own; entries filed under it keep its name. */
+    fun removeCategory(context: Context, key: String) {
+        val list = customList(context)
+        if (!list.removeAll { it.key == key }) return
+        prefs(context).edit().putString("custom", JSONArray().apply {
+            list.forEach { put(JSONObject().put("k", it.key).put("e", it.emoji).put("i", it.income)) }
+        }.toString()).apply()
+        tick++
+    }
+
     fun exportCategories(context: Context): JSONArray = JSONArray().apply {
         customList(context).forEach { put(JSONObject().put("k", it.key).put("e", it.emoji).put("i", it.income)) }
     }

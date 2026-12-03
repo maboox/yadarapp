@@ -96,7 +96,7 @@ object CloudSync {
             p.edit().putLong("pull_since", res.optLong("now")).apply()
             if (!res.optBoolean("more")) break
         }
-        if (changed) { Repo.changedQuietly(context); Finance.bump() }
+        if (changed) { Repo.changedQuietly(context); Finance.bump(); Relations.refresh() }
     }
 
     /** Takes one item from the cloud when it is newer than the copy here. Returns whether anything changed. */
@@ -145,6 +145,29 @@ object CloudSync {
                 store.saveTxn(t.copy(id = local?.id ?: 0, uid = uid, updatedAt = updated), touch = false)
                 return true
             }
+            "person" -> {
+                val local = store.personByUid(uid)
+                if (local != null && local.updatedAt >= updated) return false
+                if (deleted) {
+                    if (local == null) return false
+                    store.deletePerson(local.id); store.forgetGone(listOf(uid))
+                    return true
+                }
+                val o = JSONObject(decrypt(key, it.getString("data")))
+                val p = Relations.personFromJson(o, id = local?.id ?: 0, uid = uid, updatedAt = updated) ?: return false
+                val saved = store.savePerson(p, touch = false)
+                store.replaceLogs(saved.id, uid, Relations.logsFromJson(o))
+                return true
+            }
+            "rellevels" -> {
+                if (deleted || prefs(context).getLong("rellevels_at", 0) >= updated) return false
+                val list = Relations.levelsFromJson(JSONArray(decrypt(key, it.getString("data"))))
+                if (list.isEmpty()) return false
+                context.applicationContext.getSharedPreferences("relations", Context.MODE_PRIVATE).edit()
+                    .putString("levels", Relations.levelsJson(list).toString()).apply()
+                prefs(context).edit().putLong("rellevels_at", updated).putString("rellevels_sent", Relations.levelsJson(list).toString()).apply()
+                return true
+            }
             "categories" -> {
                 if (deleted || prefs(context).getLong("categories_at", 0) >= updated) return false
                 Categories.importJson(context, JSONArray(decrypt(key, it.getString("data"))))
@@ -165,6 +188,13 @@ object CloudSync {
         for (n in store.notes()) if (n.updatedAt > since) out += item(n.uid, "note", n.updatedAt, encrypt(key, JSONObject()
             .put("title", n.title).put("body", n.body).put("color", n.color).put("pinned", n.pinned).put("createdAt", n.createdAt).toString()))
         for (t in store.txns()) if (t.updatedAt > since) out += item(t.uid, "txn", t.updatedAt, encrypt(key, Finance.toJson(t).toString()))
+        for (person in store.people()) if (person.updatedAt > since) out += item(person.uid, "person", person.updatedAt,
+            encrypt(key, Relations.personJson(person, store.logs(person.id)).toString()))
+        val relLevels = Relations.levelsJson(Relations.levels(context)).toString()
+        if (Relations.enabled(context) && relLevels != p.getString("rellevels_sent", null)) {
+            out += item("rellevels", "rellevels", started, encrypt(key, relLevels))
+            p.edit().putLong("rellevels_at", started).apply()
+        }
         val cats = Categories.exportJson().toString()
         if (cats != p.getString("categories_sent", null)) {
             out += item("categories", "categories", started, encrypt(key, cats))
@@ -175,6 +205,7 @@ object CloudSync {
         for (chunk in out.chunked(200)) Account.api(context, "POST", "/api/yadar/sync", JSONObject().put("items", JSONArray(chunk)))
         store.forgetGone(gone.keys)
         p.edit().putLong("pushed", started).putString("categories_sent", cats).apply()
+        if (Relations.enabled(context)) p.edit().putString("rellevels_sent", relLevels).apply()
     }
 
     private fun item(uid: String, kind: String, updated: Long, data: String) =

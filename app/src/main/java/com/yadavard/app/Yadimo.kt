@@ -75,14 +75,15 @@ enum class YadimoMood(val js: String) { IDLE("idle"), WAVE("wave"), TALK("talk")
 object YadimoStore {
     var config by mutableStateOf(YadimoConfig())
         private set
-    var enabled by mutableStateOf(false)
-        private set
+    private var stored by mutableStateOf(false)
+    /** Yadimo shows only when the "Yadimo and the game" feature is on and the character itself is switched on. */
+    val enabled: Boolean get() = stored && Plugins.gameOn
     /** When Yadimo last peeked in from the side, so it does not do it too often. */
     var lastPeek = 0L
     private var loaded = false
 
     fun ensure(context: Context) {
-        if (!loaded) { config = YadimoConfig.fromJson(Prefs.mascotJson(context)); enabled = Prefs.mascotEnabled(context); loaded = true }
+        if (!loaded) { config = YadimoConfig.fromJson(Prefs.mascotJson(context)); stored = Prefs.mascotEnabled(context); loaded = true; Plugins.ensure(context) }
     }
 
     fun set(context: Context, value: YadimoConfig) {
@@ -97,7 +98,7 @@ object YadimoStore {
         if (value == config) return
         config = value; Prefs.setMascotJson(context, value.toJson())
     }
-    fun setEnabled(context: Context, value: Boolean) { ensure(context); enabled = value; Prefs.setMascotEnabled(context, value) }
+    fun setEnabled(context: Context, value: Boolean) { ensure(context); stored = value; Prefs.setMascotEnabled(context, value) }
 }
 
 @Composable

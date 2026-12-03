@@ -84,12 +84,14 @@ object Assistant {
             if (done.isNotEmpty()) { append("RECENTLY COMPLETED:\n"); done.forEach { append(line(it)).append('\n') } }
             append(Finance.contextLine(context))
             append("AGENDA FOR THE NEXT 15 DAYS (daily/hourly routines are omitted here; they happen every day at their time):\n").append(agenda.ifBlank { "(empty)\n" })
-            val notes = Repo.notes(context).take(60)
-            append("NOTES (id | title | last edited | text):\n")
-            if (notes.isEmpty()) append("(none)\n") else notes.forEach { n ->
-                append("N").append(n.id).append(" | ").append(n.title.ifBlank { "-" }).append(" | ")
-                    .append(ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(n.updatedAt), zone).toLocalDate())
-                    .append(" | ").append(n.body.replace("\n", " / ").take(400)).append('\n')
+            if (Plugins.notesOn) {
+                val notes = Repo.notes(context).take(60)
+                append("NOTES (id | title | last edited | text):\n")
+                if (notes.isEmpty()) append("(none)\n") else notes.forEach { n ->
+                    append("N").append(n.id).append(" | ").append(n.title.ifBlank { "-" }).append(" | ")
+                        .append(ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(n.updatedAt), zone).toLocalDate())
+                        .append(" | ").append(n.body.replace("\n", " / ").take(400)).append('\n')
+                }
             }
         }
     }

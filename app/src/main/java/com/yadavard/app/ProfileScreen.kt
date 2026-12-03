@@ -52,7 +52,8 @@ fun ProfileScreen(padding: PaddingValues, settingsAlert: Boolean, onSettings: ()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Game.sync(context) } }
-    val s = Game.state
+    val game = Plugins.gameOn
+    val s = if (game) Game.state else null
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var editName by remember { mutableStateOf(false) }
     var editUsername by remember { mutableStateOf(false) }
@@ -71,7 +72,7 @@ fun ProfileScreen(padding: PaddingValues, settingsAlert: Boolean, onSettings: ()
         }
         item { LevelHeader(s, onName = { editName = true }, onUsername = { editUsername = true }) }
         // Yadimo, its home and its settings in one card
-        item { YadimoSettingsCard(openYadimo) { RoomSection() } }
+        if (game) item { YadimoSettingsCard(openYadimo) { RoomSection() } }
         if (s != null) item {
             MissionsCard(s) { key ->
                 when (key) {
@@ -85,7 +86,7 @@ fun ProfileScreen(padding: PaddingValues, settingsAlert: Boolean, onSettings: ()
             }
         }
         if (s != null) item { UnlocksCard(s) }
-        item {
+        if (game) item {
             Text(t("امتیاز از کجا می‌آید: هر کار انجام‌شده ۱۰ (دیرتر از دو ساعت ۵)، هر روزی که کاری انجام بدهی ۵، ساختن یادآوری ۵ و با صدا ۱۰ (تا ۴۰ امتیاز در روز)، هر یادداشت ۲، هر نشان ۵۰ و مأموریت‌ها.",
                 "Points: 10 for each thing done (5 if over two hours late), 5 for each active day, 5 for creating a reminder or 10 by voice (up to 40 a day), 2 per note, 50 per badge, plus missions."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
@@ -230,6 +231,7 @@ private fun LevelHeader(s: Game.State?, onName: () -> Unit, onUsername: () -> Un
     val profile by Account.profile.collectAsState()
     val fa = AppDisplay.language == AppLanguage.FA
     val level = s?.level ?: 1
+    val game = Plugins.gameOn
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // the ring your token purchases earned goes round the level ring
@@ -239,6 +241,7 @@ private fun LevelHeader(s: Game.State?, onName: () -> Unit, onUsername: () -> Un
                 if (rememberYadimoEnabled()) YadimoView(YadimoMood.IDLE, size = 120.dp)
                 else Icon(Icons.Rounded.Face, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
             }
+            else if (!game) Icon(Icons.Rounded.Face, null, Modifier.size(84.dp), tint = MaterialTheme.colorScheme.primary)
             else LevelRing(s?.progress ?: 0f, level, 168.dp) {
                 if (rememberYadimoEnabled()) YadimoView(YadimoMood.IDLE, size = 140.dp)
                 else Icon(Icons.Rounded.Face, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
@@ -247,7 +250,7 @@ private fun LevelHeader(s: Game.State?, onName: () -> Unit, onUsername: () -> Un
             val name = remember(Names.tick) { Prefs.userName(context) }
             // your name (what Yadimo calls you) and your username (how others find you), each edited with a tap
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onName).padding(horizontal = 8.dp)) {
-                LevelMedal(tier, level, 30.dp); Spacer(Modifier.width(6.dp))
+                if (game) { LevelMedal(tier, level, 30.dp); Spacer(Modifier.width(6.dp)) }
                 Text(name.ifBlank { t("اسمت چیه؟", "What's your name?") }, style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.width(6.dp)); Icon(Icons.Rounded.Edit, t("ویرایش اسم", "Edit name"), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             }
@@ -256,7 +259,7 @@ private fun LevelHeader(s: Game.State?, onName: () -> Unit, onUsername: () -> Un
                 Text(if (p.username.isNotBlank()) "@${p.username}" else t("+ انتخاب نام کاربری", "+ Pick a username"),
                     style = MaterialTheme.typography.labelLarge)
             }
-            Text(GameRules.title(level, fa), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            if (game) Text(GameRules.title(level, fa), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             if (tier != null) { Spacer(Modifier.height(6.dp)); TierChip(tier) }
             if (s != null) {
                 Spacer(Modifier.height(10.dp))

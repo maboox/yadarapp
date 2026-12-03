@@ -156,4 +156,31 @@ class CalendarsTest {
         val line = Dates.otherCalendars(LocalDate.of(2025, 3, 1), CalendarSystem.PERSIAN, AppLanguage.FA)
         assertTrue(line.contains("رمضان")); assertTrue(line.contains("مارس"))
     }
+
+    @Test fun calendarDayShowsOccasionsOfAnyCalendar() {
+        val nowruz = Occasions.on(LocalDate.of(2026, 3, 21))
+        assertTrue(nowruz.any { it.title == "نوروز" && it.holiday })
+        assertTrue(Occasions.on(LocalDate.of(2026, 12, 25)).any { it.title == "کریسمس" })
+        assertTrue(Occasions.on(LocalDate.of(2027, 2, 11)).any { it.title.startsWith("پیروزی انقلاب") && it.holiday })   // 22 Bahman
+        val ashura = Occasions.nextDate(CalendarSystem.HIJRI, 1, 10, LocalDate.of(2026, 10, 7))!!
+        assertTrue(Occasions.on(ashura).any { it.title == "عاشورا" && it.holiday })
+        assertTrue(Occasions.holidays(listOf(ashura, ashura.plusDays(40))).contains(ashura))
+    }
+
+    @Test fun thirtiethOfShortHijriMonthFallsOnThe29th() {
+        var y = 1447; var m = 1
+        while (!(m == 2 && Dates.monthLength(y, 2, CalendarSystem.HIJRI) == 29)) { m++; if (m > 12) { m = 1; y++ } }
+        val d = Dates.date(y, 2, 29, CalendarSystem.HIJRI)
+        assertTrue(Occasions.on(d).any { it.title == "شهادت امام رضا" })
+    }
+
+    @Test fun everyOccasionHasAValidDateAndTitle() {
+        Occasions.all.forEach { o ->
+            assertTrue(o.title.isNotBlank())
+            assertTrue("${o.title}: month ${o.month}", o.month in 1..12)
+            val len = if (o.calendar == CalendarSystem.HIJRI) 30 else if (o.calendar == CalendarSystem.PERSIAN) (if (o.month <= 6) 31 else 30) else 31
+            assertTrue("${o.title}: day ${o.day}", o.day in 1..len)
+            assertNotNull(Occasions.nextDate(o.calendar, o.month, o.day, LocalDate.of(2026, 10, 7)))
+        }
+    }
 }

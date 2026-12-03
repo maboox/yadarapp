@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +49,7 @@ import java.time.ZoneId
 @Composable
 fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions: ReminderActions,
                quickText: String, onQuickText: (String) -> Unit, permissionTick: Int, onFixPermissions: () -> Unit, onProfile: () -> Unit = {},
-               onGroups: () -> Unit = {}, onFinance: () -> Unit = {}) {
+               onGroups: () -> Unit = {}, onFinance: () -> Unit = {}, onRelations: () -> Unit = {}) {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -93,13 +95,21 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                     Text(Dates.otherCalendars(today, AppDisplay.calendar, AppDisplay.language), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // The streak, when there is one; a tap opens the profile.
-                    Game.state?.takeIf { it.facts.streak > 1 }?.let { g ->
+                    // people you are late in contacting (relationships feature, only when someone is late)
+                    if (rememberPluginOn(Plugin.RELATIONS)) {
+                        val late by produceState(0, Relations.tick, now / 3_600_000L) { value = withContext(Dispatchers.IO) { Relations.lateCount(context) } }
+                        if (late > 0) AssistChip(onClick = onRelations, modifier = Modifier.padding(top = 4.dp),
+                            label = { Text(t("🤝 ${n(late)} نفر عقب‌افتاده", "🤝 $late people waiting")) })
+                    }
+                    (if (Plugins.gameOn) Game.state?.takeIf { it.facts.streak > 1 } else null)?.let { g ->
                         AssistChip(onClick = onProfile, modifier = Modifier.padding(top = 4.dp),
                             label = { Text(t("🔥 ${n(g.facts.streak)} روز پشت سر هم", "🔥 ${g.facts.streak}-day streak")) })
                     }
                 }
                 // money (when turned on in Settings): the 💰 button opens the month's income and expense
                 if (remember(Finance.tick) { Finance.enabled(context) }) FilledTonalIconButton(onClick = onFinance) { Text("💰", fontSize = 20.sp) }
+                // relationships (when turned on): a small door; late people show as a chip under the date
+                if (rememberPluginOn(Plugin.RELATIONS)) FilledTonalIconButton(onClick = onRelations) { Text("🤝", fontSize = 20.sp) }
                 // groups (when turned on): a small door to them; the home screen stays yours
                 val groups by Groups.state.collectAsState()
                 if (remember(groups.tick) { Groups.enabled(context) }) FilledTonalIconButton(onClick = onGroups) {

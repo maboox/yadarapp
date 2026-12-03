@@ -334,6 +334,39 @@ class OpenRouter(private val context: Context) {
         }
     }
 
+    /** One person found in a spoken or typed list: a level of the app, or a gap in days of their own. */
+    data class PersonDraft(val name: String, val levelId: String?, val everyDays: Int?, val note: String)
+
+    /**
+     * Understands a list such as "Sara and Ali every week, grandma every two weeks, Reza only on Eids" and says which level
+     * each person belongs to. People are only taken from what was said.
+     */
+    suspend fun extractPeople(text: String, levels: List<RelLevel>): List<PersonDraft> = withContext(Dispatchers.IO) {
+        val rules = levels.joinToString("\n") { l ->
+            "- id=${l.id} | ${l.name} | " + buildList {
+                if (l.everyDays > 0) add("every ${l.everyDays} days")
+                if (l.occasions.isNotEmpty() || l.birthday) add("on occasions (Eids, Nowruz…)" + if (l.birthday) " and birthdays" else "")
+            }.joinToString("; ")
+        }
+        val prompt = """You turn a spoken or typed list of people into data for an app that reminds the user to keep in touch.
+The user usually speaks Persian. Levels the app has (id | name | rule):
+$rules
+Return ONLY JSON: {"people":[{"name":"<name as said>","level":"<id of the best level, or null>","every_days":<integer or null>,"note":"<extra said about them or empty>"}]}
+Rules: one entry per person; take names only from what was said, never invent people. Choose the level whose name or rule matches what was said ("هر هفته" = weekly, "فقط عیدها" = the occasions level…). If a gap is said that no level has (e.g. "هر ۱۰ روز", "هر سه ماه"), set level to null and every_days to that gap in days. If nothing was said for a person, set level to null and every_days to null.
+User said: $text"""
+        val raw = chat(prompt)
+        val json = runCatching { JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) }.getOrElse {
+            error(if (fa()) "نتوانستم اسم‌ها را بفهمم؛ دوباره و کوتاه‌تر بگو." else "Couldn't read the names; try again, shorter.")
+        }
+        val arr = json.optJSONArray("people") ?: JSONArray()
+        (0 until minOf(arr.length(), 200)).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val name = o.str("name")?.trim()?.take(80)?.ifBlank { null } ?: return@mapNotNull null
+            val level = o.str("level")?.takeIf { id -> levels.any { it.id == id } }
+            PersonDraft(name, level, o.int("every_days")?.takeIf { it in 1..3650 }, o.str("note").orEmpty().take(200))
+        }
+    }
+
     /**
      * Turns a sentence (or a voice transcript) into one or more reminder drafts with every option the user
      * mentioned. Options the user did not mention keep the app defaults.
@@ -417,15 +450,15 @@ Action objects:
 - {"type":"complete","id":<id>} when the user says it is done
 - {"type":"missed","id":<id>} when the user says they did NOT do it / missed it / it passed (انجام ندادم، قضا شد، از دستم رفت); this is recorded, unlike delete
 - {"type":"postpone","id":<id>,"minutes":<n>} when the user says remind me later / postpone by some time
-- {"type":"note_create","title":"...","body":"..."} when the user asks to write/save a note (یادداشت، نوت); not a reminder unless they want to be reminded
-- {"type":"note_update","id":<N id number>, ...} to change a note, with any of: "title"; "append":"<lines to add>"; "check":["item",...] / "uncheck":[...] / "remove":[...] to tick, untick or delete list items (give the item text); "body":"<full new text>" only to rewrite the whole note
-- {"type":"note_delete","id":<N id number>}
+${if (Plugins.notesOn) """- {"type":"note_create","title":"...","body":"..."} when the user asks to write/save a note (یادداشت، نوت); not a reminder unless they want to be reminded""" else ""}
+${if (Plugins.notesOn) """- {"type":"note_update","id":<N id number>, ...} to change a note, with any of: "title"; "append":"<lines to add>"; "check":["item",...] / "uncheck":[...] / "remove":[...] to tick, untick or delete list items (give the item text); "body":"<full new text>" only to rewrite the whole note""" else ""}
+${if (Plugins.notesOn) """- {"type":"note_delete","id":<N id number>}""" else ""}
 ${Finance.promptActions(context)}
 "show" lists existing items to display as cards when answering a question (what do I have next week, do I have a work meeting, whose birthday is next, what did I write about X):
 - {"type":"reminder","id":<id>,"at":"<ISO local date-time of the relevant occurrence, optional>"}
-- {"type":"note","id":<N id number>}
+${if (Plugins.notesOn) """- {"type":"note","id":<N id number>}""" else ""}
 Show only the items that answer the question, in time order, at most 20.
-Note text is plain; lists are one item per line: "• item" for a bullet, "☐ item" for a to-do or shopping item, "☑ item" for a ticked one, "1. item" for numbered steps. Write shopping and to-do lists with ☐ (e.g. body "☐ شیر\n☐ نان"), and add to a list with "append" in the same style.
+${if (Plugins.notesOn) """Note text is plain; lists are one item per line: "• item" for a bullet, "☐ item" for a to-do or shopping item, "☑ item" for a ticked one, "1. item" for numbered steps. Write shopping and to-do lists with ☐ (e.g. body "☐ شیر\n☐ نان"), and add to a list with "append" in the same style.""" else ""}
 Keep the JSON compact: leave out every field that is null, empty or not mentioned.
 Reminder and change fields (omit when not mentioned):
 title, note, first_at (ISO-8601 local date-time WITH offset), unit (NONE|HOURS|DAYS|WEEKS|MONTHS|YEARS|AFTER_DONE_DAYS), every,

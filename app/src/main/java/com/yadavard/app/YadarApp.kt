@@ -7,5 +7,6 @@ class YadarApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Hijri.adjust = Prefs.hijriAdjust(this)
+        Plugins.ensure(this)
     }
 }

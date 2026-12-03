@@ -274,7 +274,8 @@ fun EmptyState(icon: ImageVector, title: String, subtitle: String, modifier: Mod
 @Composable
 fun MonthGrid(month: LocalDate, selected: LocalDate?, onSelect: (LocalDate) -> Unit, onMonthChange: (LocalDate) -> Unit,
               marks: Map<LocalDate, List<Color>> = emptyMap(), minDate: LocalDate? = null,
-              importantDays: Set<LocalDate> = emptySet(), cal: CalendarSystem = AppDisplay.calendar) {
+              importantDays: Set<LocalDate> = emptySet(), cal: CalendarSystem = AppDisplay.calendar,
+              holidays: Set<LocalDate> = emptySet()) {
     val lang = AppDisplay.language
     val first = Dates.monthStart(month, cal)
     val p = Dates.parts(first, cal)
@@ -312,7 +313,7 @@ fun MonthGrid(month: LocalDate, selected: LocalDate?, onSelect: (LocalDate) -> U
                     val isSelected = date == selected
                     val isToday = date == today
                     val disabled = minDate != null && date.isBefore(minDate)
-                    val holiday = cal != CalendarSystem.GREGORIAN && date.dayOfWeek == DayOfWeek.FRIDAY
+                    val holiday = (cal != CalendarSystem.GREGORIAN && date.dayOfWeek == DayOfWeek.FRIDAY) || date in holidays
                     val ring = date in importantDays
                     Column(Modifier.weight(1f).height(48.dp).padding(2.dp).clip(RoundedCornerShape(14.dp))
                         .background(when { isSelected -> scheme.primary; isToday -> scheme.primaryContainer; else -> Color.Transparent })

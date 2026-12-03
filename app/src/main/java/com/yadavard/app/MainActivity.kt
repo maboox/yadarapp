@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
         claimBazaarLogin()
         YadimoTalk.schedule(this)
         Announce.schedule(this)
+        Relations.schedule(this)
         lifecycleScope.launch { Announce.check(this@MainActivity, inApp = true) }
         // If an alarm is still ringing, always give the user its screen so it can be stopped.
         val ringing = AlertService.ringingId()
@@ -219,6 +220,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
 
     var showGroups by rememberSaveable { mutableStateOf(false) }
     var showFinance by rememberSaveable { mutableStateOf(false) }
+    var showRelations by rememberSaveable { mutableStateOf(false) }
     // an entry the assistant proposed, to correct in the money screen
     var financeDraft by remember { mutableStateOf<Txn?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -282,6 +284,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
             WidgetCommands.NEW_NOTE -> { tab = Tab.NOTES; noteEditor = Note(title = "") }
             WidgetCommands.BUY -> { tab = Tab.SETTINGS; Account.buyRequested.value = true }
             WidgetCommands.GROUPS -> { tab = Tab.HOME; showGroups = true }
+            WidgetCommands.RELATIONS -> { tab = Tab.HOME; showRelations = true }
             WidgetCommands.EXPENSE -> {
                 val draft = c.getStringExtra(WidgetCommands.EXTRA_EXPENSE)?.let { runCatching { Finance.fromJson(org.json.JSONObject(it)) }.getOrNull() }
                 tab = Tab.HOME; financeDraft = draft; showFinance = true
@@ -368,6 +371,9 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
         )
     }
 
+    // the notes feature can be switched off in Settings → Features; its tab goes with it
+    val notesOn = rememberPluginOn(Plugin.NOTES)
+    LaunchedEffect(notesOn, tab) { if (!notesOn && tab == Tab.NOTES) tab = Tab.HOME }
     BackHandler(enabled = editor == null && tab != Tab.HOME) { tab = if (tab == Tab.SETTINGS) Tab.PROFILE else Tab.HOME }
     // something in the settings needs attention (e.g. notification permission): a dot on the profile tab and the gear
     val settingsAlert = remember(permissionTick) { !allCriticalGranted(context) }
@@ -381,7 +387,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                         icon = { Icon(if (tab == Tab.HOME) Icons.Rounded.Home else Icons.Outlined.OutlinedHome, null) }, label = { Text(t("خانه", "Home")) })
                     NavigationBarItem(selected = tab == Tab.CALENDAR, onClick = { tab = Tab.CALENDAR },
                         icon = { Icon(Icons.Rounded.CalendarMonth, null) }, label = { Text(t("تقویم", "Calendar")) })
-                    NavigationBarItem(selected = tab == Tab.NOTES, onClick = { tab = Tab.NOTES },
+                    if (notesOn) NavigationBarItem(selected = tab == Tab.NOTES, onClick = { tab = Tab.NOTES },
                         icon = { Icon(Icons.Rounded.StickyNote2, null) }, label = { Text(t("یادداشت", "Notes")) })
                     NavigationBarItem(selected = tab == Tab.STATS, onClick = { tab = Tab.STATS },
                         icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text(t("آمار", "Stats")) })
@@ -407,7 +413,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                 when (current) {
                     Tab.HOME -> HomeScreen(items, now, padding, actions, quickText, { quickText = it }, permissionTick,
                         onFixPermissions = { tab = Tab.SETTINGS }, onProfile = { tab = Tab.PROFILE }, onGroups = { showGroups = true },
-                        onFinance = { financeDraft = null; showFinance = true })
+                        onFinance = { financeDraft = null; showFinance = true }, onRelations = { showRelations = true })
                     Tab.CALENDAR -> CalendarScreen(items, now, padding, calendarDay, { calendarDay = it }, actions)
                     Tab.NOTES -> NotesScreen(notes, padding, onOpen = { noteEditor = it ?: Note(title = "") },
                         onPin = { vm.saveNote(it.copy(pinned = !it.pinned)) }, onDelete = { vm.deleteNote(it) },
@@ -512,6 +518,10 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
         // money opens over the home screen too
         AnimatedVisibility(showFinance, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
             FinanceScreen(financeDraft, onClose = { showFinance = false; financeDraft = null })
+        }
+        // relationships open over the home screen as well
+        AnimatedVisibility(showRelations, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
+            RelationsScreen(onClose = { showRelations = false })
         }
         // the groups open over the home screen; the editor (for a group's reminder) opens over them
         AnimatedVisibility(showGroups, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {

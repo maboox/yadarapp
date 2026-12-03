@@ -15,13 +15,13 @@ import java.time.ZoneId
  * Local SQLite storage. Version 5 replaced the older schema; version 6 adds "missed" counters and the
  * outcome history in place, keeping every row.
  */
-class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db", null, 10) {
-    override fun onCreate(db: SQLiteDatabase) { createTable(db); createHistory(db); createNotes(db); addSyncColumns(db); createTxns(db) }
+class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db", null, 11) {
+    override fun onCreate(db: SQLiteDatabase) { createTable(db); createHistory(db); createNotes(db); addSyncColumns(db); createTxns(db); createRelations(db) }
 
     // Safety net: the statistics table must exist whatever path the database took to get here.
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
-        if (!db.isReadOnly) runCatching { createHistory(db); createNotes(db); createGone(db); createTxns(db) }
+        if (!db.isReadOnly) runCatching { createHistory(db); createNotes(db); createGone(db); createTxns(db); createRelations(db) }
     }
 
     /** 7 → 8: what cloud sync and groups need; every existing row gets its own stable id. */
@@ -49,6 +49,19 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             category TEXT NOT NULL DEFAULT 'other', note TEXT NOT NULL DEFAULT '', happened_at INTEGER NOT NULL,
             created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)""")
         db.execSQL("CREATE INDEX IF NOT EXISTS txn_time ON transactions(happened_at)")
+    }
+
+    /** Relationships: the people to keep in touch with and every contact (or skip) you logged (11: new). */
+    private fun createRelations(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS rel_people (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '',
+            contact_key TEXT NOT NULL DEFAULT '', level_id TEXT NOT NULL DEFAULT '', last_at INTEGER NOT NULL DEFAULT 0,
+            base_at INTEGER NOT NULL DEFAULT 0, skip_occ INTEGER NOT NULL DEFAULT 0, snooze_day INTEGER NOT NULL DEFAULT 0,
+            birth TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)""")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS rel_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, person_id INTEGER NOT NULL, person_uid TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
+            due_day INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, outcome TEXT NOT NULL, level_id TEXT NOT NULL DEFAULT '')""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS rel_log_person ON rel_log(person_id)")
     }
 
     /** Reminders and notes deleted here that the cloud copy still has to hear about. */
@@ -99,6 +112,7 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             createNotes(db)
             addSyncColumns(db)
             createTxns(db)
+            createRelations(db)
             return
         }
         // Older versions (1-4) all used a "reminders" table with a subset of these columns.
@@ -258,6 +272,80 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() }?.let { gone(it, "note") }
         }
         writableDatabase.delete("notes", "id=?", arrayOf(id.toString()))
+    }
+
+    // ---------------- relationships ----------------
+
+    private fun readPerson(c: Cursor) = Person(id = c.getLong(c.getColumnIndexOrThrow("id")), uid = c.getString(c.getColumnIndexOrThrow("uid")),
+        name = c.getString(c.getColumnIndexOrThrow("name")), phone = c.getString(c.getColumnIndexOrThrow("phone")),
+        contactKey = c.getString(c.getColumnIndexOrThrow("contact_key")), levelId = c.getString(c.getColumnIndexOrThrow("level_id")),
+        lastAt = c.getLong(c.getColumnIndexOrThrow("last_at")), baseAt = c.getLong(c.getColumnIndexOrThrow("base_at")),
+        skipOcc = c.getLong(c.getColumnIndexOrThrow("skip_occ")), snoozeDay = c.getLong(c.getColumnIndexOrThrow("snooze_day")),
+        birth = c.getString(c.getColumnIndexOrThrow("birth")), note = c.getString(c.getColumnIndexOrThrow("note")),
+        createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")), updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")))
+
+    fun people(): List<Person> = readableDatabase.query("rel_people", null, null, null, null, null, "name COLLATE NOCASE ASC").use { c ->
+        buildList { while (c.moveToNext()) add(readPerson(c)) }
+    }
+
+    fun personByUid(uid: String): Person? = readableDatabase.query("rel_people", null, "uid=?", arrayOf(uid), null, null, null).use { c ->
+        if (c.moveToFirst()) readPerson(c) else null
+    }
+
+    /** Saves [p0]; [touch] marks it changed now so cloud sync sends it (a copy from the cloud keeps its own time). */
+    @Synchronized
+    fun savePerson(p0: Person, touch: Boolean = true): Person {
+        val p = p0.copy(uid = p0.uid.ifEmpty { newUid() }, updatedAt = if (touch) System.currentTimeMillis() else p0.updatedAt)
+        val v = ContentValues().apply {
+            put("uid", p.uid); put("name", p.name); put("phone", p.phone); put("contact_key", p.contactKey); put("level_id", p.levelId)
+            put("last_at", p.lastAt); put("base_at", p.baseAt); put("skip_occ", p.skipOcc); put("snooze_day", p.snoozeDay)
+            put("birth", p.birth); put("note", p.note); put("created_at", p.createdAt); put("updated_at", p.updatedAt)
+        }
+        val db = writableDatabase
+        if (p.id == 0L) return p.copy(id = db.insertOrThrow("rel_people", null, v))
+        if (db.update("rel_people", v, "id=?", arrayOf(p.id.toString())) == 0) db.insertOrThrow("rel_people", null, v.apply { put("id", p.id) })
+        return p
+    }
+
+    @Synchronized
+    fun deletePerson(id: Long) {
+        readableDatabase.query("rel_people", arrayOf("uid"), "id=?", arrayOf(id.toString()), null, null, null).use { c ->
+            if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() }?.let { gone(it, "person") }
+        }
+        writableDatabase.delete("rel_log", "person_id=?", arrayOf(id.toString()))
+        writableDatabase.delete("rel_people", "id=?", arrayOf(id.toString()))
+    }
+
+    @Synchronized
+    fun addLog(l: ContactLog): ContactLog = l.copy(id = writableDatabase.insertOrThrow("rel_log", null, ContentValues().apply {
+        put("person_id", l.personId); put("person_uid", l.personUid); put("at", l.at); put("due_day", l.dueDay)
+        put("kind", l.kind); put("outcome", l.outcome); put("level_id", l.levelId)
+    }))
+
+    fun logs(personId: Long? = null, since: Long = 0): List<ContactLog> = readableDatabase.query("rel_log", null,
+        if (personId == null) "at >= ?" else "person_id = ? AND at >= ?",
+        if (personId == null) arrayOf(since.toString()) else arrayOf(personId.toString(), since.toString()),
+        null, null, "at DESC").use { c ->
+        buildList {
+            while (c.moveToNext()) add(ContactLog(c.getLong(c.getColumnIndexOrThrow("id")), c.getLong(c.getColumnIndexOrThrow("person_id")),
+                c.getString(c.getColumnIndexOrThrow("person_uid")), c.getLong(c.getColumnIndexOrThrow("at")), c.getLong(c.getColumnIndexOrThrow("due_day")),
+                c.getString(c.getColumnIndexOrThrow("kind")), c.getString(c.getColumnIndexOrThrow("outcome")), c.getString(c.getColumnIndexOrThrow("level_id"))))
+        }
+    }
+
+    /** Takes back the newest log of a person (Undo) and returns it. */
+    @Synchronized
+    fun removeLastLog(personId: Long): ContactLog? {
+        val last = logs(personId).firstOrNull() ?: return null
+        writableDatabase.delete("rel_log", "id=?", arrayOf(last.id.toString()))
+        return last
+    }
+
+    /** Replaces all logs of a person with [list] (a copy from the cloud). */
+    @Synchronized
+    fun replaceLogs(personId: Long, personUid: String, list: List<ContactLog>) {
+        writableDatabase.delete("rel_log", "person_id=?", arrayOf(personId.toString()))
+        list.forEach { addLog(it.copy(id = 0, personId = personId, personUid = personUid)) }
     }
 
     // ---------------- money ----------------
@@ -536,7 +624,7 @@ object Backup {
         val items = Repo.all(context)
         val notes = Repo.notes(context)
         val money = Finance.everything(context)
-        if (items.isEmpty() && notes.isEmpty() && money.isEmpty()) return // never replace a good backup with an empty one
+        if (items.isEmpty() && notes.isEmpty() && money.isEmpty() && Relations.people(context).isEmpty()) return // never replace a good backup with an empty one
         val resolver = context.contentResolver
         val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val dir = android.os.Environment.DIRECTORY_DOWNLOADS + "/Yadar/"
@@ -552,13 +640,15 @@ object Backup {
         val uri = existing ?: resolver.insert(collection, ContentValues().apply {
             put(column, name); put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json"); put(pathColumn, dir)
         }) ?: return
-        resolver.openOutputStream(uri, "wt")?.use { it.write(export(items, notes, money, Finance.exportCategories(context)).toByteArray()) }
+        resolver.openOutputStream(uri, "wt")?.use { it.write(export(items, notes, money, Finance.exportCategories(context), Relations.exportJson(context)).toByteArray()) }
     }
 
-    fun export(items: List<Reminder>, notes: List<Note> = emptyList(), money: List<Txn> = emptyList(), moneyCategories: JSONArray = JSONArray()): String = JSONObject().put("app", "yadar").put("schema", 2)
+    fun export(items: List<Reminder>, notes: List<Note> = emptyList(), money: List<Txn> = emptyList(), moneyCategories: JSONArray = JSONArray(),
+               relations: JSONObject? = null): String = JSONObject().put("app", "yadar").put("schema", 2)
         .put("exportedAt", System.currentTimeMillis())
         .put("transactions", JSONArray().apply { money.forEach { put(Finance.toJson(it)) } })
         .put("moneyCategories", moneyCategories)
+        .apply { if (relations != null) put("relations", relations) }
         .put("notes", JSONArray().apply {
             notes.forEach { n -> put(JSONObject().put("title", n.title).put("body", n.body).put("color", n.color)
                 .put("pinned", n.pinned).put("createdAt", n.createdAt).put("updatedAt", n.updatedAt)) }
@@ -586,6 +676,7 @@ object Backup {
         require(array.length() <= 20_000) { if (fa) "فایل بیش از حد بزرگ است" else "Backup is too large" }
         root.optJSONArray("categories")?.let { Categories.importJson(context, it) }
         root.optJSONArray("moneyCategories")?.let { Finance.importCategories(context, it) }
+        root.optJSONObject("relations")?.let { runCatching { Relations.importJson(context, it) } }
         root.optJSONArray("transactions")?.let { arr ->
             val s = Repo.store(context)
             val have = s.txns().map { Triple(it.at, it.amount, it.note) }.toMutableSet()

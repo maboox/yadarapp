@@ -76,12 +76,14 @@ object Game {
     }
 
     fun onCreated(context: Context, id: Long) {
+        if (!Plugins.gameOn) return
         addDaily(context, "created", GameRules.XP_CREATE_DAY_CAP, GameRules.XP_CREATE, id)
         refreshSoon(context)
     }
 
     /** The reminder [id] came from a voice request: a few more points and one more for the voice missions. */
     fun markVoice(context: Context, id: Long) {
+        if (!Plugins.gameOn) return
         val p = prefs(context)
         p.edit().putInt("voice", p.getInt("voice", 0) + 1).apply()
         addDaily(context, "created", GameRules.XP_CREATE_DAY_CAP, GameRules.XP_CREATE_VOICE - GameRules.XP_CREATE, id)
@@ -89,6 +91,7 @@ object Game {
     }
 
     fun onDeleted(context: Context, r: Reminder) {
+        if (!Plugins.gameOn) return
         if (System.currentTimeMillis() - r.createdAt > GameRules.UNDO_MILLIS) return
         val p = prefs(context)
         val recent = runCatching { JSONObject(p.getString("recent", "{}")!!) }.getOrDefault(JSONObject())
@@ -103,7 +106,7 @@ object Game {
         refreshSoon(context)
     }
 
-    fun onNote(context: Context) { addDaily(context, "notes", GameRules.XP_NOTE_DAY_CAP, GameRules.XP_NOTE, null); refreshSoon(context) }
+    fun onNote(context: Context) { if (!Plugins.gameOn) return; addDaily(context, "notes", GameRules.XP_NOTE_DAY_CAP, GameRules.XP_NOTE, null); refreshSoon(context) }
 
     // ---- computing ----
 
@@ -115,6 +118,7 @@ object Game {
 
     /** Recomputes everything from the phone's data. Call off the main thread. */
     suspend fun refresh(context: Context) {
+        if (!Plugins.gameOn) return
         val p = prefs(context)
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
@@ -200,6 +204,7 @@ object Game {
 
     /** Fetches progress from the account (after signing in or at start). */
     suspend fun sync(context: Context) {
+        if (!Plugins.gameOn) return
         if (!Account.isLoggedIn(context)) { refresh(context); return }
         if (state == null) refresh(context)
         runCatching { Account.game(context) }.onSuccess { take(context, it) }
