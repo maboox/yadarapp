@@ -334,6 +334,39 @@ class OpenRouter(private val context: Context) {
         }
     }
 
+    /** One medicine found in a spoken or typed description. [times] are minutes after midnight. */
+    data class MedDraft(val name: String, val form: String, val strength: String, val dose: Double, val unit: String, val times: List<Int>,
+                        val everyDays: Int, val weekdays: Int, val asNeeded: Boolean, val stock: Double?, val food: String,
+                        val courseDays: Int?, val note: String)
+
+    /** Understands "metformin 500 morning and night after meals, 60 tablets" into medicines with times, dose, schedule and stock. */
+    suspend fun extractMeds(text: String): List<MedDraft> = withContext(Dispatchers.IO) {
+        val prompt = """You turn a spoken or typed description of medicines into data for a medicine reminder app.
+The user usually speaks Persian. Return ONLY JSON: {"meds":[{"name":"<name as said>","form":"PILL|CAPSULE|SYRUP|INJECTION|DROPS|INHALER|CREAM|OTHER","strength":"<e.g. 500 mg or empty>","dose":<amount each time, default 1>,"unit":"<tablet, ml, drop, puff, unit… in the user's language, or empty>","times":["HH:mm",...],"every_days":<1 = every day, 2 = every other day…>,"weekdays":[ISO 1=Monday..7=Sunday] or [],"as_needed":<true if only when needed>,"stock":<how many the user has, or null>,"food":"ANY|BEFORE|AFTER|WITH|EMPTY","course_days":<number of days of the course or null>,"note":"<extra said, or empty>"}]}
+Rules: one entry per medicine; take names only from what was said, never invent medicines. Times of day: morning/صبح 08:00, noon/ظهر 13:00, afternoon/عصر 16:00, evening/عصر-غروب 19:00, night/شب 22:00, before sleep/قبل از خواب 23:00. "Twice a day" = 08:00 and 20:00; "three times a day" = 08:00, 14:00, 20:00; "four times" = 08:00, 12:00, 16:00, 20:00; "every 8 hours" = 06:00, 14:00, 22:00; "every 12 hours" = 08:00 and 20:00; "once a day" with no time = 08:00. "قبل از غذا"=BEFORE, "بعد از غذا"=AFTER, "همراه غذا"=WITH, "ناشتا / معده خالی"=EMPTY, otherwise ANY. "یک روز در میان" = every_days 2. Weekly on given days = weekdays. If no schedule is said at all, use every_days 1 and one time at 08:00.
+User said: $text"""
+        val raw = chat(prompt)
+        val json = runCatching { JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) }.getOrElse {
+            error(if (fa()) "نتوانستم داروها را بفهمم؛ دوباره و کوتاه‌تر بگو." else "Couldn't read the medicines; try again, shorter.")
+        }
+        val arr = json.optJSONArray("meds") ?: JSONArray()
+        (0 until minOf(arr.length(), 50)).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val name = o.str("name")?.trim()?.take(80)?.ifBlank { null } ?: return@mapNotNull null
+            val times = o.optJSONArray("times")?.let { a -> (0 until a.length()).mapNotNull { j ->
+                val bits = a.optString(j).trim().split(':'); val h = bits.getOrNull(0)?.toIntOrNull(); val m = bits.getOrNull(1)?.toIntOrNull() ?: 0
+                if (h != null && h in 0..23 && m in 0..59) h * 60 + m else null
+            } }.orEmpty().distinct().sorted().ifEmpty { listOf(8 * 60) }
+            var mask = 0
+            o.optJSONArray("weekdays")?.let { d -> for (j in 0 until d.length()) d.optInt(j).takeIf { it in 1..7 }?.let { mask = mask or (1 shl (it - 1)) } }
+            MedDraft(name, o.str("form")?.uppercase()?.takeIf { it in MedLogic.forms } ?: "PILL", o.str("strength").orEmpty().take(40),
+                o.optDouble("dose", 1.0).takeIf { it > 0 && it <= 1000 } ?: 1.0, o.str("unit").orEmpty().take(20), times,
+                (o.int("every_days") ?: 1).coerceIn(1, 365), mask, o.optBoolean("as_needed"), o.optDouble("stock", -1.0).takeIf { it >= 0 },
+                o.str("food")?.uppercase()?.takeIf { it in listOf("ANY", "BEFORE", "AFTER", "WITH", "EMPTY") } ?: "ANY",
+                o.int("course_days")?.takeIf { it in 1..3650 }, o.str("note").orEmpty().take(200))
+        }
+    }
+
     /** One person found in a spoken or typed list: a level of the app, or a gap in days of their own. */
     data class PersonDraft(val name: String, val levelId: String?, val everyDays: Int?, val note: String)
 

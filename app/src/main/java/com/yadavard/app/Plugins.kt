@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** The optional features of the app. Each one can be switched on or off in Settings → Features; its data is never deleted by that. */
-enum class Plugin { NOTES, FINANCE, GROUPS, RELATIONS, GAME }
+enum class Plugin { NOTES, FINANCE, GROUPS, RELATIONS, MEDS, GAME }
 
 /**
  * Which features are on. Only notes start on (a new install is small and quiet); a phone that already used the
@@ -83,6 +83,7 @@ object Plugins {
             Plugin.FINANCE -> Finance.enabled(context)
             Plugin.GROUPS -> Groups.enabled(context)
             Plugin.RELATIONS -> Relations.enabled(context)
+            Plugin.MEDS -> Meds.enabled(context)
             Plugin.GAME -> game
         }
     }
@@ -94,6 +95,7 @@ object Plugins {
             Plugin.FINANCE -> Finance.setEnabled(context, on)
             Plugin.GROUPS -> Groups.setEnabled(context, on)
             Plugin.RELATIONS -> Relations.setEnabled(context, on)
+            Plugin.MEDS -> Meds.setEnabled(context, on)
             Plugin.GAME -> {
                 game = on; prefs(context).edit().putBoolean("game", on).apply()
                 YadimoTalk.schedule(context)

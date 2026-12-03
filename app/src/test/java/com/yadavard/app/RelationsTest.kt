@@ -116,4 +116,28 @@ class RelationsTest {
         assertNull(RelationsLogic.parseKey("HIJRI:13:1"))
         assertNull(RelationsLogic.parseKey("nonsense"))
     }
+
+    @Test fun aPersonCanHaveTheirOwnGapAndOccasions() {
+        val p = person(today.minusDays(40), today.minusDays(5))
+        // their own gap replaces the level's 7 days
+        assertEquals(today.plusDays(25), RelationsLogic.nextDue(p.copy(ownEvery = 30), week, today, zone))
+        // own occasions replace the level's: the weekly level has none, so only this one counts
+        val key = "HIJRI:12:10"
+        val own = p.copy(ownOccasions = true, occasions = listOf(key), lastAt = 0, createdAt = ms(today.minusDays(400)))
+        val due = RelationsLogic.nextDue(own, RelLevel("o", "o", "o", occasions = listOf("PERSIAN:1:1")), today, zone)!!
+        val parts = Dates.parts(due, CalendarSystem.HIJRI)
+        assertEquals(12, parts.month); assertEquals(10, parts.day)
+        // own mode without the birthday key ignores a birthday the level would count
+        val withBirth = own.copy(occasions = emptyList(), birth = RelationsLogic.key(CalendarSystem.PERSIAN, 3, 3))
+        assertNull(RelationsLogic.nextDue(withBirth, RelLevel("b", "b", "b", birthday = true), today, zone))
+        assertNotNull(RelationsLogic.nextDue(withBirth.copy(occasions = listOf(RelationsLogic.BIRTHDAY)), RelLevel("b", "b", "b"), today, zone))
+    }
+
+    @Test fun greetingChoicesAreManyAndSkipMourning() {
+        val list = Occasions.greetingChoices()
+        assertTrue(list.size > 45)
+        assertTrue(list.none { it.title.contains("شهادت") || it.title.contains("عاشورا") })
+        assertTrue(list.any { it.title.contains("عید فطر") } && list.any { it.title == "نوروز" } && list.any { it.title.contains("کریسمس") })
+        assertEquals(list.size, list.map { it.key }.toSet().size)
+    }
 }

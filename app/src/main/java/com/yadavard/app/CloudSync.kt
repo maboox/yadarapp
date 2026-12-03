@@ -96,7 +96,7 @@ object CloudSync {
             p.edit().putLong("pull_since", res.optLong("now")).apply()
             if (!res.optBoolean("more")) break
         }
-        if (changed) { Repo.changedQuietly(context); Finance.bump(); Relations.refresh() }
+        if (changed) { Repo.changedQuietly(context); Finance.bump(); Relations.refresh(); Meds.refresh(); Meds.schedule(context) }
     }
 
     /** Takes one item from the cloud when it is newer than the copy here. Returns whether anything changed. */
@@ -159,6 +159,20 @@ object CloudSync {
                 store.replaceLogs(saved.id, uid, Relations.logsFromJson(o))
                 return true
             }
+            "med" -> {
+                val local = store.medByUid(uid)
+                if (local != null && local.updatedAt >= updated) return false
+                if (deleted) {
+                    if (local == null) return false
+                    store.deleteMed(local.id); store.forgetGone(listOf(uid))
+                    return true
+                }
+                val o = JSONObject(decrypt(key, it.getString("data")))
+                val m = Meds.medFromJson(o, id = local?.id ?: 0, uid = uid, updatedAt = updated) ?: return false
+                val saved = store.saveMed(m, touch = false)
+                store.replaceMedLogs(saved.id, uid, Meds.logsFromJson(o))
+                return true
+            }
             "rellevels" -> {
                 if (deleted || prefs(context).getLong("rellevels_at", 0) >= updated) return false
                 val list = Relations.levelsFromJson(JSONArray(decrypt(key, it.getString("data"))))
@@ -190,6 +204,8 @@ object CloudSync {
         for (t in store.txns()) if (t.updatedAt > since) out += item(t.uid, "txn", t.updatedAt, encrypt(key, Finance.toJson(t).toString()))
         for (person in store.people()) if (person.updatedAt > since) out += item(person.uid, "person", person.updatedAt,
             encrypt(key, Relations.personJson(person, store.logs(person.id)).toString()))
+        for (med in store.meds()) if (med.updatedAt > since) out += item(med.uid, "med", med.updatedAt,
+            encrypt(key, Meds.medJson(med, store.medLogs(med.id)).toString()))
         val relLevels = Relations.levelsJson(Relations.levels(context)).toString()
         if (Relations.enabled(context) && relLevels != p.getString("rellevels_sent", null)) {
             out += item("rellevels", "rellevels", started, encrypt(key, relLevels))

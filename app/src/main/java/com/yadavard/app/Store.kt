@@ -15,13 +15,13 @@ import java.time.ZoneId
  * Local SQLite storage. Version 5 replaced the older schema; version 6 adds "missed" counters and the
  * outcome history in place, keeping every row.
  */
-class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db", null, 11) {
-    override fun onCreate(db: SQLiteDatabase) { createTable(db); createHistory(db); createNotes(db); addSyncColumns(db); createTxns(db); createRelations(db) }
+class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db", null, 12) {
+    override fun onCreate(db: SQLiteDatabase) { createTable(db); createHistory(db); createNotes(db); addSyncColumns(db); createTxns(db); createRelations(db); createMeds(db) }
 
     // Safety net: the statistics table must exist whatever path the database took to get here.
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
-        if (!db.isReadOnly) runCatching { createHistory(db); createNotes(db); createGone(db); createTxns(db); createRelations(db) }
+        if (!db.isReadOnly) runCatching { createHistory(db); createNotes(db); createGone(db); createTxns(db); createRelations(db); createMeds(db) }
     }
 
     /** 7 → 8: what cloud sync and groups need; every existing row gets its own stable id. */
@@ -57,11 +57,30 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '',
             contact_key TEXT NOT NULL DEFAULT '', level_id TEXT NOT NULL DEFAULT '', last_at INTEGER NOT NULL DEFAULT 0,
             base_at INTEGER NOT NULL DEFAULT 0, skip_occ INTEGER NOT NULL DEFAULT 0, snooze_day INTEGER NOT NULL DEFAULT 0,
-            birth TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)""")
+            birth TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0,
+            own_every INTEGER NOT NULL DEFAULT 0, occasions TEXT NOT NULL DEFAULT '', own_occ INTEGER NOT NULL DEFAULT 0)""")
+        // 11 → 12: what a person can have of their own
+        for (sql in listOf("ALTER TABLE rel_people ADD COLUMN own_every INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE rel_people ADD COLUMN occasions TEXT NOT NULL DEFAULT ''", "ALTER TABLE rel_people ADD COLUMN own_occ INTEGER NOT NULL DEFAULT 0")) runCatching { db.execSQL(sql) }
         db.execSQL("""CREATE TABLE IF NOT EXISTS rel_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT, person_id INTEGER NOT NULL, person_uid TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
             due_day INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, outcome TEXT NOT NULL, level_id TEXT NOT NULL DEFAULT '')""")
         db.execSQL("CREATE INDEX IF NOT EXISTS rel_log_person ON rel_log(person_id)")
+    }
+
+    /** Medicine: the medicines (with times, schedule and stock) and every dose taken, skipped or missed (12: new). */
+    private fun createMeds(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS meds (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, form TEXT NOT NULL DEFAULT 'PILL',
+            strength TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT '', times TEXT NOT NULL DEFAULT '', schedule TEXT NOT NULL DEFAULT 'EVERY_N',
+            every_n INTEGER NOT NULL DEFAULT 1, weekdays INTEGER NOT NULL DEFAULT 0, start_day INTEGER NOT NULL DEFAULT 0, end_day INTEGER NOT NULL DEFAULT 0,
+            stock REAL NOT NULL DEFAULT 0, low_days INTEGER NOT NULL DEFAULT 5, pack_size REAL NOT NULL DEFAULT 0, food TEXT NOT NULL DEFAULT 'ANY',
+            note TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, nag_min INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)""")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS med_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, med_id INTEGER NOT NULL, med_uid TEXT NOT NULL DEFAULT '', scheduled_at INTEGER NOT NULL DEFAULT 0,
+            at INTEGER NOT NULL, dose REAL NOT NULL DEFAULT 0, status TEXT NOT NULL)""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS med_log_med ON med_log(med_id, scheduled_at)")
     }
 
     /** Reminders and notes deleted here that the cloud copy still has to hear about. */
@@ -113,6 +132,7 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             addSyncColumns(db)
             createTxns(db)
             createRelations(db)
+            createMeds(db)
             return
         }
         // Older versions (1-4) all used a "reminders" table with a subset of these columns.
@@ -282,6 +302,9 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
         lastAt = c.getLong(c.getColumnIndexOrThrow("last_at")), baseAt = c.getLong(c.getColumnIndexOrThrow("base_at")),
         skipOcc = c.getLong(c.getColumnIndexOrThrow("skip_occ")), snoozeDay = c.getLong(c.getColumnIndexOrThrow("snooze_day")),
         birth = c.getString(c.getColumnIndexOrThrow("birth")), note = c.getString(c.getColumnIndexOrThrow("note")),
+        ownEvery = c.getInt(c.getColumnIndexOrThrow("own_every")),
+        occasions = c.getString(c.getColumnIndexOrThrow("occasions")).split(',').filter { it.isNotBlank() },
+        ownOccasions = c.getInt(c.getColumnIndexOrThrow("own_occ")) == 1,
         createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")), updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")))
 
     fun people(): List<Person> = readableDatabase.query("rel_people", null, null, null, null, null, "name COLLATE NOCASE ASC").use { c ->
@@ -300,6 +323,7 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
             put("uid", p.uid); put("name", p.name); put("phone", p.phone); put("contact_key", p.contactKey); put("level_id", p.levelId)
             put("last_at", p.lastAt); put("base_at", p.baseAt); put("skip_occ", p.skipOcc); put("snooze_day", p.snoozeDay)
             put("birth", p.birth); put("note", p.note); put("created_at", p.createdAt); put("updated_at", p.updatedAt)
+            put("own_every", p.ownEvery); put("occasions", p.occasions.joinToString(",")); put("own_occ", if (p.ownOccasions) 1 else 0)
         }
         val db = writableDatabase
         if (p.id == 0L) return p.copy(id = db.insertOrThrow("rel_people", null, v))
@@ -346,6 +370,88 @@ class ReminderStore(context: Context) : SQLiteOpenHelper(context, "reminders.db"
     fun replaceLogs(personId: Long, personUid: String, list: List<ContactLog>) {
         writableDatabase.delete("rel_log", "person_id=?", arrayOf(personId.toString()))
         list.forEach { addLog(it.copy(id = 0, personId = personId, personUid = personUid)) }
+    }
+
+    // ---------------- medicine ----------------
+
+    private fun timesText(list: List<MedTime>) = list.joinToString(",") { "${it.minute}:${it.dose}" }
+    private fun timesOf(text: String): List<MedTime> = text.split(',').mapNotNull { part ->
+        val bits = part.split(':')
+        val m = bits.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+        MedTime(m.coerceIn(0, 1439), bits.getOrNull(1)?.toDoubleOrNull() ?: 1.0)
+    }
+
+    private fun readMed(c: Cursor) = Med(id = c.getLong(c.getColumnIndexOrThrow("id")), uid = c.getString(c.getColumnIndexOrThrow("uid")),
+        name = c.getString(c.getColumnIndexOrThrow("name")), form = c.getString(c.getColumnIndexOrThrow("form")),
+        strength = c.getString(c.getColumnIndexOrThrow("strength")), unit = c.getString(c.getColumnIndexOrThrow("unit")),
+        times = timesOf(c.getString(c.getColumnIndexOrThrow("times"))).ifEmpty { listOf(MedTime(8 * 60, 1.0)) },
+        schedule = c.getString(c.getColumnIndexOrThrow("schedule")), everyN = c.getInt(c.getColumnIndexOrThrow("every_n")),
+        weekdays = c.getInt(c.getColumnIndexOrThrow("weekdays")), startDay = c.getLong(c.getColumnIndexOrThrow("start_day")),
+        endDay = c.getLong(c.getColumnIndexOrThrow("end_day")), stock = c.getDouble(c.getColumnIndexOrThrow("stock")),
+        lowDays = c.getInt(c.getColumnIndexOrThrow("low_days")), packSize = c.getDouble(c.getColumnIndexOrThrow("pack_size")),
+        food = c.getString(c.getColumnIndexOrThrow("food")), note = c.getString(c.getColumnIndexOrThrow("note")),
+        active = c.getInt(c.getColumnIndexOrThrow("active")) == 1, nagMin = c.getInt(c.getColumnIndexOrThrow("nag_min")),
+        createdAt = c.getLong(c.getColumnIndexOrThrow("created_at")), updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at")))
+
+    fun meds(): List<Med> = readableDatabase.query("meds", null, null, null, null, null, "active DESC, name COLLATE NOCASE ASC").use { c ->
+        buildList { while (c.moveToNext()) add(readMed(c)) }
+    }
+
+    fun medById(id: Long): Med? = readableDatabase.query("meds", null, "id=?", arrayOf(id.toString()), null, null, null).use { c ->
+        if (c.moveToFirst()) readMed(c) else null
+    }
+
+    fun medByUid(uid: String): Med? = readableDatabase.query("meds", null, "uid=?", arrayOf(uid), null, null, null).use { c ->
+        if (c.moveToFirst()) readMed(c) else null
+    }
+
+    @Synchronized
+    fun saveMed(m0: Med, touch: Boolean = true): Med {
+        val m = m0.copy(uid = m0.uid.ifEmpty { newUid() }, updatedAt = if (touch) System.currentTimeMillis() else m0.updatedAt)
+        val v = ContentValues().apply {
+            put("uid", m.uid); put("name", m.name); put("form", m.form); put("strength", m.strength); put("unit", m.unit)
+            put("times", timesText(m.times)); put("schedule", m.schedule); put("every_n", m.everyN); put("weekdays", m.weekdays)
+            put("start_day", m.startDay); put("end_day", m.endDay); put("stock", m.stock); put("low_days", m.lowDays)
+            put("pack_size", m.packSize); put("food", m.food); put("note", m.note); put("active", if (m.active) 1 else 0)
+            put("nag_min", m.nagMin); put("created_at", m.createdAt); put("updated_at", m.updatedAt)
+        }
+        val db = writableDatabase
+        if (m.id == 0L) return m.copy(id = db.insertOrThrow("meds", null, v))
+        if (db.update("meds", v, "id=?", arrayOf(m.id.toString())) == 0) db.insertOrThrow("meds", null, v.apply { put("id", m.id) })
+        return m
+    }
+
+    @Synchronized
+    fun deleteMed(id: Long) {
+        readableDatabase.query("meds", arrayOf("uid"), "id=?", arrayOf(id.toString()), null, null, null).use { c ->
+            if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() }?.let { gone(it, "med") }
+        }
+        writableDatabase.delete("med_log", "med_id=?", arrayOf(id.toString()))
+        writableDatabase.delete("meds", "id=?", arrayOf(id.toString()))
+    }
+
+    @Synchronized
+    fun addMedLog(l: MedLog): MedLog = l.copy(id = writableDatabase.insertOrThrow("med_log", null, ContentValues().apply {
+        put("med_id", l.medId); put("med_uid", l.medUid); put("scheduled_at", l.scheduledAt); put("at", l.at); put("dose", l.dose); put("status", l.status)
+    }))
+
+    fun medLogs(medId: Long? = null, since: Long = 0): List<MedLog> = readableDatabase.query("med_log", null,
+        if (medId == null) "at >= ?" else "med_id = ? AND at >= ?",
+        if (medId == null) arrayOf(since.toString()) else arrayOf(medId.toString(), since.toString()), null, null, "at DESC").use { c ->
+        buildList {
+            while (c.moveToNext()) add(MedLog(c.getLong(c.getColumnIndexOrThrow("id")), c.getLong(c.getColumnIndexOrThrow("med_id")),
+                c.getString(c.getColumnIndexOrThrow("med_uid")), c.getLong(c.getColumnIndexOrThrow("scheduled_at")), c.getLong(c.getColumnIndexOrThrow("at")),
+                c.getDouble(c.getColumnIndexOrThrow("dose")), c.getString(c.getColumnIndexOrThrow("status"))))
+        }
+    }
+
+    @Synchronized
+    fun removeMedLog(id: Long) { writableDatabase.delete("med_log", "id=?", arrayOf(id.toString())) }
+
+    @Synchronized
+    fun replaceMedLogs(medId: Long, medUid: String, list: List<MedLog>) {
+        writableDatabase.delete("med_log", "med_id=?", arrayOf(medId.toString()))
+        list.forEach { addMedLog(it.copy(id = 0, medId = medId, medUid = medUid)) }
     }
 
     // ---------------- money ----------------
@@ -624,7 +730,7 @@ object Backup {
         val items = Repo.all(context)
         val notes = Repo.notes(context)
         val money = Finance.everything(context)
-        if (items.isEmpty() && notes.isEmpty() && money.isEmpty() && Relations.people(context).isEmpty()) return // never replace a good backup with an empty one
+        if (items.isEmpty() && notes.isEmpty() && money.isEmpty() && Relations.people(context).isEmpty() && Meds.meds(context).isEmpty()) return // never replace a good backup with an empty one
         val resolver = context.contentResolver
         val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val dir = android.os.Environment.DIRECTORY_DOWNLOADS + "/Yadar/"
@@ -640,15 +746,15 @@ object Backup {
         val uri = existing ?: resolver.insert(collection, ContentValues().apply {
             put(column, name); put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json"); put(pathColumn, dir)
         }) ?: return
-        resolver.openOutputStream(uri, "wt")?.use { it.write(export(items, notes, money, Finance.exportCategories(context), Relations.exportJson(context)).toByteArray()) }
+        resolver.openOutputStream(uri, "wt")?.use { it.write(export(items, notes, money, Finance.exportCategories(context), Relations.exportJson(context), Meds.exportJson(context)).toByteArray()) }
     }
 
     fun export(items: List<Reminder>, notes: List<Note> = emptyList(), money: List<Txn> = emptyList(), moneyCategories: JSONArray = JSONArray(),
-               relations: JSONObject? = null): String = JSONObject().put("app", "yadar").put("schema", 2)
+               relations: JSONObject? = null, meds: JSONArray? = null): String = JSONObject().put("app", "yadar").put("schema", 2)
         .put("exportedAt", System.currentTimeMillis())
         .put("transactions", JSONArray().apply { money.forEach { put(Finance.toJson(it)) } })
         .put("moneyCategories", moneyCategories)
-        .apply { if (relations != null) put("relations", relations) }
+        .apply { if (relations != null) put("relations", relations); if (meds != null) put("meds", meds) }
         .put("notes", JSONArray().apply {
             notes.forEach { n -> put(JSONObject().put("title", n.title).put("body", n.body).put("color", n.color)
                 .put("pinned", n.pinned).put("createdAt", n.createdAt).put("updatedAt", n.updatedAt)) }
@@ -677,6 +783,7 @@ object Backup {
         root.optJSONArray("categories")?.let { Categories.importJson(context, it) }
         root.optJSONArray("moneyCategories")?.let { Finance.importCategories(context, it) }
         root.optJSONObject("relations")?.let { runCatching { Relations.importJson(context, it) } }
+        root.optJSONArray("meds")?.let { runCatching { Meds.importJson(context, it) } }
         root.optJSONArray("transactions")?.let { arr ->
             val s = Repo.store(context)
             val have = s.txns().map { Triple(it.at, it.amount, it.note) }.toMutableSet()

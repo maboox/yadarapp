@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
         YadimoTalk.schedule(this)
         Announce.schedule(this)
         Relations.schedule(this)
+        Meds.schedule(this)
         lifecycleScope.launch { Announce.check(this@MainActivity, inApp = true) }
         // If an alarm is still ringing, always give the user its screen so it can be stopped.
         val ringing = AlertService.ringingId()
@@ -221,6 +222,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
     var showGroups by rememberSaveable { mutableStateOf(false) }
     var showFinance by rememberSaveable { mutableStateOf(false) }
     var showRelations by rememberSaveable { mutableStateOf(false) }
+    var showMeds by rememberSaveable { mutableStateOf(false) }
     // an entry the assistant proposed, to correct in the money screen
     var financeDraft by remember { mutableStateOf<Txn?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -285,6 +287,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
             WidgetCommands.BUY -> { tab = Tab.SETTINGS; Account.buyRequested.value = true }
             WidgetCommands.GROUPS -> { tab = Tab.HOME; showGroups = true }
             WidgetCommands.RELATIONS -> { tab = Tab.HOME; showRelations = true }
+            WidgetCommands.MEDS -> { tab = Tab.HOME; showMeds = true }
             WidgetCommands.EXPENSE -> {
                 val draft = c.getStringExtra(WidgetCommands.EXTRA_EXPENSE)?.let { runCatching { Finance.fromJson(org.json.JSONObject(it)) }.getOrNull() }
                 tab = Tab.HOME; financeDraft = draft; showFinance = true
@@ -413,7 +416,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                 when (current) {
                     Tab.HOME -> HomeScreen(items, now, padding, actions, quickText, { quickText = it }, permissionTick,
                         onFixPermissions = { tab = Tab.SETTINGS }, onProfile = { tab = Tab.PROFILE }, onGroups = { showGroups = true },
-                        onFinance = { financeDraft = null; showFinance = true }, onRelations = { showRelations = true })
+                        onFinance = { financeDraft = null; showFinance = true }, onRelations = { showRelations = true }, onMeds = { showMeds = true })
                     Tab.CALENDAR -> CalendarScreen(items, now, padding, calendarDay, { calendarDay = it }, actions)
                     Tab.NOTES -> NotesScreen(notes, padding, onOpen = { noteEditor = it ?: Note(title = "") },
                         onPin = { vm.saveNote(it.copy(pinned = !it.pinned)) }, onDelete = { vm.deleteNote(it) },
@@ -518,6 +521,10 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
         // money opens over the home screen too
         AnimatedVisibility(showFinance, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
             FinanceScreen(financeDraft, onClose = { showFinance = false; financeDraft = null })
+        }
+        // medicine and health open over the home screen as well
+        AnimatedVisibility(showMeds, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
+            MedsScreen(onClose = { showMeds = false })
         }
         // relationships open over the home screen as well
         AnimatedVisibility(showRelations, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {

@@ -271,6 +271,10 @@ private fun PersonEditDialog(p: Person, levels: List<RelLevel>, onDismiss: () ->
     var phone by remember { mutableStateOf(p.phone) }
     var level by remember { mutableStateOf(p.levelId.takeIf { id -> levels.any { it.id == id } } ?: levels.first().id) }
     var note by remember { mutableStateOf(p.note) }
+    var ownEveryOn by remember { mutableStateOf(p.ownEvery > 0) }
+    var ownEvery by remember { mutableStateOf(if (p.ownEvery > 0) p.ownEvery.toString() else "") }
+    var ownOcc by remember { mutableStateOf(p.ownOccasions) }
+    var occ by remember { mutableStateOf(p.occasions.toSet()) }
     val parsed = RelationsLogic.parseKey(p.birth)
     var birthCal by remember { mutableStateOf(parsed?.first ?: CalendarSystem.PERSIAN) }
     var birthMonth by remember { mutableStateOf(parsed?.second?.toString().orEmpty()) }
@@ -288,7 +292,25 @@ private fun PersonEditDialog(p: Person, levels: List<RelLevel>, onDismiss: () ->
                 Text(t("سطح", "Level"), style = MaterialTheme.typography.labelLarge)
                 ChoiceChips(levels.map { it.id }, level, { id -> levels.first { it.id == id }.let { it.emoji + " " + it.name } }, { level = it })
                 val lv = levels.firstOrNull { it.id == level }
-                if (lv?.birthday == true) {
+                // things only this person has: a gap and occasions of their own, instead of the level's
+                Row(Modifier.fillMaxWidth().clickable { ownEveryOn = !ownEveryOn }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(ownEveryOn, { ownEveryOn = it }); Text(t("فاصلهٔ مخصوص این آدم (به‌جای سطح)", "A gap of their own (instead of the level's)"))
+                }
+                if (ownEveryOn) OutlinedTextField(ownEvery, { ownEvery = Dates.asciiDigits(it, 4) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp),
+                    label = { Text(t("هر چند روز یک بار", "Every how many days")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Row(Modifier.fillMaxWidth().clickable { ownOcc = !ownOcc }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(ownOcc, { ownOcc = it }); Text(t("مناسبت‌های مخصوص این آدم (به‌جای سطح)", "Occasions of their own (instead of the level's)"))
+                }
+                if (ownOcc) {
+                    Row(Modifier.fillMaxWidth().clickable {
+                        occ = if (RelationsLogic.BIRTHDAY in occ) occ - RelationsLogic.BIRTHDAY else occ + RelationsLogic.BIRTHDAY
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(RelationsLogic.BIRTHDAY in occ, { occ = if (it) occ + RelationsLogic.BIRTHDAY else occ - RelationsLogic.BIRTHDAY })
+                        Text(t("تولد خودش", "Their birthday"))
+                    }
+                    OccasionPicker(occ) { occ = it + (occ.intersect(setOf(RelationsLogic.BIRTHDAY))) }
+                }
+                if (lv?.birthday == true && !ownOcc || ownOcc && RelationsLogic.BIRTHDAY in occ) {
                     Text(t("تولد (اختیاری)", "Birthday (optional)"), style = MaterialTheme.typography.labelLarge)
                     ChoiceChips(listOf(CalendarSystem.PERSIAN, CalendarSystem.GREGORIAN, CalendarSystem.HIJRI), birthCal,
                         { Dates.calendarName(it, AppDisplay.language) }, { birthCal = it })
@@ -303,7 +325,8 @@ private fun PersonEditDialog(p: Person, levels: List<RelLevel>, onDismiss: () ->
             }
         },
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
-            onSave(p.copy(name = name.trim(), phone = phone.trim(), levelId = level, note = note.trim(), birth = birth))
+            onSave(p.copy(name = name.trim(), phone = phone.trim(), levelId = level, note = note.trim(), birth = birth,
+                ownEvery = if (ownEveryOn) (ownEvery.toIntOrNull() ?: 0).coerceIn(0, 3650) else 0, ownOccasions = ownOcc, occasions = if (ownOcc) occ.toList() else emptyList()))
         }) { Text(t("ذخیره", "Save")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(t("انصراف", "Cancel")) } })
 }
@@ -472,6 +495,33 @@ private fun BulkAddDialog(levels: List<RelLevel>, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = { if (drafts != null) drafts = null else onDismiss() }) { Text(if (drafts != null) t("برگشت", "Back") else t("بستن", "Close")) } })
 }
 
+/**
+ * Occasions to tick, by calendar (Hijri, Persian, Gregorian). Used for a level's occasions and for a person's own ones.
+ * [selected] holds "CAL:month:day" keys; other keys in it (such as the birthday key) are left alone by the buttons.
+ */
+@Composable
+fun OccasionPicker(selected: Set<String>, onChange: (Set<String>) -> Unit) {
+    var cal by remember { mutableStateOf(CalendarSystem.HIJRI) }
+    val all = remember { Occasions.greetingChoices() }
+    val lang = AppDisplay.language
+    val ofCal = all.filter { it.calendar == cal }
+    ChoiceChips(listOf(CalendarSystem.HIJRI, CalendarSystem.PERSIAN, CalendarSystem.GREGORIAN), cal,
+        { c -> Dates.calendarName(c, lang) + " (" + n(all.count { it.calendar == c && it.key in selected }) + ")" }, { cal = it })
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        TextButton(onClick = { onChange(selected + ofCal.map { it.key }) }) { Text(t("همه", "All")) }
+        TextButton(onClick = { onChange(selected - ofCal.map { it.key }.toSet()) }) { Text(t("هیچ‌کدام", "None")) }
+    }
+    ofCal.forEach { o ->
+        Row(Modifier.fillMaxWidth().clickable { onChange(if (o.key in selected) selected - o.key else selected + o.key) }, verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(o.key in selected, { onChange(if (it) selected + o.key else selected - o.key) })
+            Column {
+                Text(o.title, style = MaterialTheme.typography.bodyMedium)
+                Text(n(o.day) + " " + Dates.monthName(o.month, o.calendar, lang), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 // ---------------- levels ----------------
 
 /** The levels: each with a gap, occasions and which kinds of contact count. Also opened from Settings → Features. */
@@ -542,11 +592,7 @@ private fun LevelEditDialog(level: RelLevel, isNew: Boolean, canDelete: Boolean,
                     listOf(7, 14, 30, 90).forEach { d -> AssistChip(onClick = { every = d.toString() }, label = { Text(n(d)) }) }
                 }
                 Text(t("مناسبت‌هایی که باید تبریک بگویی", "Occasions to greet them on"), style = MaterialTheme.typography.labelLarge)
-                RelationsLogic.occasionChoices.forEach { (key, label) ->
-                    Row(Modifier.fillMaxWidth().clickable { occasions = if (key in occasions) occasions - key else occasions + key }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(key in occasions, { occasions = if (it) occasions + key else occasions - key }); Text(label)
-                    }
-                }
+                OccasionPicker(occasions) { occasions = it }
                 Row(Modifier.fillMaxWidth().clickable { birthday = !birthday }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(birthday, { birthday = it }); Text(t("تولد خودِ آدم (تاریخش را در مشخصاتش می‌نویسی؛ شمسی، میلادی یا قمری)", "The person's own birthday (set on the person; any calendar)"))
                 }

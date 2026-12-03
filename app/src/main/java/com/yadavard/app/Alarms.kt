@@ -374,6 +374,7 @@ class BootReceiver : BroadcastReceiver() {
                 YadimoTalk.schedule(context)
                 Announce.schedule(context)
                 Relations.schedule(context)
+                Meds.fire(context)
             } finally { pending.finish() }
         }.start()
     }

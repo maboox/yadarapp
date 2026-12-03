@@ -10,7 +10,7 @@
 ## پروژه
 - مخزن `maboox/yadarapp`؛ شاخهٔ کار: `claude/yadar-accounts` (نسخهٔ بازار). شاخهٔ `claude/epic-archimedes-1fxiqb` نسخهٔ آفلاین قدیمی است و به‌روز نمی‌شود.
 - اسم برنامه: **یادیمو / Yadimo** (به‌خاطر شکایت مالکیت فکری «یادآر» عوض شد). بسته: `com.yadavard.app.plus` (تغییرناپذیر). پوشهٔ پشتیبان روی گوشی هنوز `Download/Yadar`.
-- نسخهٔ فعلی: 4.0.0 (versionCode 69).
+- نسخهٔ فعلی: 4.1.0 (versionCode 70).
 - **مهم:** CI با هر push، release قبلی APK را پاک می‌کند؛ لینک را فقط بعد از آخرین push بده و بعدش push نکن. هر نسخه versionCode را بالا ببر.
 - CI: `.github/workflows/android.yml` تست‌ها، release، debug و store (با Secrets: KEYSTORE_BASE64، KEYSTORE_PASSWORD، KEY_ALIAS، KEY_PASSWORD) را می‌سازد و در release `apk-claude-yadar-accounts` با نام‌های `Yadimo-<sha7>.apk` و `Yadimo-bazaar-<sha7>.apk` می‌گذارد. هر push بیلد قبلی همان شاخه را لغو می‌کند.
 - تست‌های JVM محلی: `/tmp/claude-0/jvmtest/run.sh` (ممکن است در محیط جدید نباشد؛ CI تست‌ها را اجرا می‌کند).
@@ -134,6 +134,15 @@
 - پروفایل اعضای گروه: تا تغییر سرور (ظاهر یادیموی هر عضو) انجام نشده، یادیموی پیش‌فرض داخل قاب هر عضو نشان داده می‌شود.
 - نمونهٔ تأییدشده: `docs/yadimo-tiers-demo.html` (منبع: `docs/yadimo/tiers.html`).
 - تست سرور: ۷۵ سناریوی گروه، نام کاربری و همگام‌سازی با ۲۳ کاربر ساختگی، همه درست. داده‌های گروه در دیتابیس رمزنگاری‌شده‌اند.
+
+## نسخهٔ 4.1 (مناسبت‌های بیشتر، انتخاب برای هر نفر، دارو و سلامت)
+- **مناسبت‌ها:** `Occasions.all` بیش از ۱۰۰ مورد شد (قمری، شمسی، جهانی). `Occasion.key` ("CAL:ماه:روز") و `joyful` (روزهای عزا حذف) و `Occasions.greetingChoices()` (انتخاب‌های تبریک، یکی برای هر روز؛ بیش از ۷۰ مورد). `OccasionPicker` (RelationsScreen.kt) جدا بر اساس تقویم، برای سطح و برای هر نفر.
+- **انتخاب برای هر نفر:** `Person.ownEvery` (فاصلهٔ مخصوص به‌جای سطح)، `Person.ownOccasions` + `occasions` (مناسبت‌های مخصوص به‌جای سطح؛ کلید `BIRTHDAY` یعنی تولدش هم حساب شود). منطق در `RelationsLogic.nextDue/intervalDue`. ستون‌های `own_every`, `occasions`, `own_occ` در `rel_people` (DB نسخهٔ ۱۲، ALTER در `createRelations`)، پشتیبان و ابر.
+- **دارو و سلامت** (`MedLogic.kt` خالص و تست‌شده، `Meds.kt`، `MedsScreen.kt`): پلاگین `Plugin.MEDS`، دکمهٔ 💊 در خانه و چیپ «N مورد دارو» (دوزهای منتظر + کم‌موجودی). جدول‌های `meds` و `med_log` (DB ۱۲). هر دارو: اسم، شکل، قدرت، واحد، چند وقت با مقدار هر وقت (`MedTime`)، برنامه (`EVERY_N` با `everyN` یا `WEEKDAYS` یا `AS_NEEDED`)، شروع/پایان دوره، قبل/بعد/همراه غذا، موجودی + اندازهٔ بستهٔ تمدید + «چند روز مانده خبر بده»، تکرار یادآوری `nagMin`، یادداشت، فعال/متوقف.
+- زمان‌بندی: یک آلارم برای نزدیک‌ترین دوز (یا «بعداً» یا فردا ۹ صبح برای بررسی موجودی)، `setExactAndAllowWhileIdle` وقتی `Scheduler.canExact`، `MedReceiver` → `Meds.fire` (اعلان هر دوز با «خوردم/۱۰ دقیقه بعد/رد کردن» در کانال `yadar_meds_v1` با صدای معمول) و `MedActionReceiver`. بعد از بوت `Meds.fire`. «خوردم» از `stock` کم می‌کند و «برگرداندن» برمی‌گرداند. دوزی که تا `missAfterMin` (پیش‌فرض ۴ ساعت) ثبت نشود با `Meds.sweep` «MISSED» ثبت می‌شود. وضعیت: به‌موقع تا `onTimeMin` (۶۰ دقیقه) بعد از وقت، بعد از آن LATE. کم‌موجودی: اعلان روزی یک بار با «تمدید کردم».
+- ثبت با صدا/نوشتن: `OpenRouter.extractMeds` + جدول تأیید. آمار: درصد به‌موقع/با تأخیر/جا افتاده، هر دارو، نوار ۱۴ روز.
+- پشتیبان (`meds`) و ابر (`med`) دارد؛ به گروه‌ها نمی‌رود. **تغییر سروری لازم نیست.** برنامه جای پزشک نیست (در متن‌ها آمده).
+- تست: `MedLogicTest`, `RelationsTest` (انتخاب برای هر نفر).
 
 ## نسخهٔ 4.0 (قابلیت‌ها/پلاگین‌ها، ارتباطات، مناسبت‌ها در تقویم)
 - **سیستم پلاگین** (`Plugins.kt`): `Plugin` = NOTES, FINANCE, GROUPS, RELATIONS, GAME. بخش «⚙️ تنظیمات ← قابلیت‌ها» (`PluginsHeader` + کارت هر کدام). فقط یادداشت‌ها پیش‌فرض روشن است؛ «یادیمو و بازی» هم خاموش (گوشی‌ای که قبلاً بازی/یادیمو داشته روشن می‌ماند: مهاجرت در `Plugins.ensure` با وجود prefs «game» یا `mascot_enabled`). ذخیره: دخل و خرج/گروه/ارتباطات prefs خودشان، یادداشت و بازی prefs «plugins». `Plugins.notesOn/gameOn` بدون context خوانده می‌شوند و در `YadarApp` بارگذاری می‌شوند.

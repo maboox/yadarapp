@@ -164,7 +164,7 @@ object Relations {
     fun personJson(p: Person, logs: List<ContactLog>): JSONObject = JSONObject()
         .put("name", p.name).put("phone", p.phone).put("contactKey", p.contactKey).put("level", p.levelId).put("lastAt", p.lastAt)
         .put("baseAt", p.baseAt).put("skipOcc", p.skipOcc).put("snoozeDay", p.snoozeDay).put("birth", p.birth).put("note", p.note)
-        .put("createdAt", p.createdAt)
+        .put("createdAt", p.createdAt).put("ownEvery", p.ownEvery).put("occasions", JSONArray(p.occasions)).put("ownOcc", p.ownOccasions)
         .put("log", JSONArray().apply {
             logs.take(60).forEach { l -> put(JSONObject().put("at", l.at).put("due", l.dueDay).put("kind", l.kind).put("outcome", l.outcome).put("level", l.levelId)) }
         })
@@ -174,6 +174,9 @@ object Relations {
         return Person(id = id, uid = uid, name = name, phone = o.optString("phone").take(40), contactKey = o.optString("contactKey").take(200),
             levelId = o.optString("level"), lastAt = o.optLong("lastAt"), baseAt = o.optLong("baseAt"), skipOcc = o.optLong("skipOcc"),
             snoozeDay = o.optLong("snoozeDay"), birth = o.optString("birth").takeIf { RelationsLogic.parseKey(it) != null }.orEmpty(),
+            ownEvery = o.optInt("ownEvery").coerceIn(0, 3650),
+            occasions = o.optJSONArray("occasions")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it == RelationsLogic.BIRTHDAY || RelationsLogic.parseKey(it) != null } }.orEmpty(),
+            ownOccasions = o.optBoolean("ownOcc"),
             note = o.optString("note").take(500), createdAt = o.optLong("createdAt", System.currentTimeMillis()), updatedAt = updatedAt)
     }
 

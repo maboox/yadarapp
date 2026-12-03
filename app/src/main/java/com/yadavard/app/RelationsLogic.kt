@@ -38,6 +38,11 @@ data class Person(
     val snoozeDay: Long = 0,
     /** Their birthday as "CAL:month:day" (any calendar), or "". */
     val birth: String = "",
+    /** A gap of their own in days that replaces the level's (0 = the level's). */
+    val ownEvery: Int = 0,
+    /** Their own occasions ("CAL:month:day", and [RelationsLogic.BIRTHDAY]); used instead of the level's when [ownOccasions]. */
+    val occasions: List<String> = emptyList(),
+    val ownOccasions: Boolean = false,
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = 0,
@@ -59,12 +64,10 @@ object RelationsLogic {
     )
 
     /** Occasions that are worth a message, for the level editor: key ("CAL:month:day") and what to show. */
-    val occasionChoices: List<Pair<String, String>> = listOf(
-        "PERSIAN:1:1" to "نوروز", "PERSIAN:9:30" to "شب یلدا", "HIJRI:9:1" to "آغاز رمضان", "HIJRI:10:1" to "عید فطر",
-        "HIJRI:12:10" to "عید قربان", "HIJRI:12:18" to "عید غدیر", "HIJRI:7:27" to "مبعث", "HIJRI:8:15" to "نیمه شعبان",
-        "HIJRI:3:17" to "میلاد پیامبر", "HIJRI:7:13" to "میلاد امام علی (روز پدر)", "HIJRI:6:20" to "روز مادر", "HIJRI:11:1" to "روز دختر",
-        "GREGORIAN:1:1" to "سال نو میلادی", "GREGORIAN:12:25" to "کریسمس", "GREGORIAN:2:14" to "ولنتاین",
-    )
+    val occasionChoices: List<Pair<String, String>> by lazy { Occasions.greetingChoices().map { it.key to it.title } }
+
+    /** The key that stands for the person's own birthday inside a person's own list of occasions. */
+    const val BIRTHDAY = "BIRTHDAY"
 
     fun parseKey(key: String): Triple<CalendarSystem, Int, Int>? {
         val parts = key.split(':')
@@ -87,10 +90,11 @@ object RelationsLogic {
 
     /** The day the gap runs out: counted from the last contact, or from the last skip when that was later. Null without a gap. */
     fun intervalDue(p: Person, level: RelLevel, zone: ZoneId): LocalDate? {
-        if (level.everyDays <= 0) return null
+        val every = if (p.ownEvery > 0) p.ownEvery else level.everyDays
+        if (every <= 0) return null
         var base = if (p.lastAt > 0) day(p.lastAt, zone) else day(p.createdAt, zone)
         if (p.baseAt > 0) base = maxOf(base, day(p.baseAt, zone))
-        return base.plusDays(level.everyDays.toLong())
+        return base.plusDays(every.toLong())
     }
 
     /**
@@ -115,8 +119,11 @@ object RelationsLogic {
                 return
             }
         }
-        level.occasions.forEach { occasion(it) }
-        if (level.birthday && p.birth.isNotBlank()) occasion(p.birth)
+        // a person's own list replaces the level's occasions (and says on its own whether the birthday counts)
+        val occasionKeys = if (p.ownOccasions) p.occasions.filter { it != BIRTHDAY } else level.occasions
+        val birthday = if (p.ownOccasions) BIRTHDAY in p.occasions else level.birthday
+        occasionKeys.forEach { occasion(it) }
+        if (birthday && p.birth.isNotBlank()) occasion(p.birth)
         return candidates.minOrNull()
     }
 

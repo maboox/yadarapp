@@ -49,7 +49,7 @@ import java.time.ZoneId
 @Composable
 fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions: ReminderActions,
                quickText: String, onQuickText: (String) -> Unit, permissionTick: Int, onFixPermissions: () -> Unit, onProfile: () -> Unit = {},
-               onGroups: () -> Unit = {}, onFinance: () -> Unit = {}, onRelations: () -> Unit = {}) {
+               onGroups: () -> Unit = {}, onFinance: () -> Unit = {}, onRelations: () -> Unit = {}, onMeds: () -> Unit = {}) {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -95,6 +95,11 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                     Text(Dates.otherCalendars(today, AppDisplay.calendar, AppDisplay.language), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // The streak, when there is one; a tap opens the profile.
+                    if (rememberPluginOn(Plugin.MEDS)) {
+                        val needs by produceState(0, Meds.tick, now / 60_000L) { value = withContext(Dispatchers.IO) { Meds.attention(context) } }
+                        if (needs > 0) AssistChip(onClick = onMeds, modifier = Modifier.padding(top = 4.dp),
+                            label = { Text(t("💊 ${n(needs)} مورد دارو", "💊 ${needs} medicine item(s)")) })
+                    }
                     // people you are late in contacting (relationships feature, only when someone is late)
                     if (rememberPluginOn(Plugin.RELATIONS)) {
                         val late by produceState(0, Relations.tick, now / 3_600_000L) { value = withContext(Dispatchers.IO) { Relations.lateCount(context) } }
@@ -108,6 +113,8 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                 }
                 // money (when turned on in Settings): the 💰 button opens the month's income and expense
                 if (remember(Finance.tick) { Finance.enabled(context) }) FilledTonalIconButton(onClick = onFinance) { Text("💰", fontSize = 20.sp) }
+                // medicine (when turned on): a small door; doses due and medicines running low show as a chip under the date
+                if (rememberPluginOn(Plugin.MEDS)) FilledTonalIconButton(onClick = onMeds) { Text("💊", fontSize = 20.sp) }
                 // relationships (when turned on): a small door; late people show as a chip under the date
                 if (rememberPluginOn(Plugin.RELATIONS)) FilledTonalIconButton(onClick = onRelations) { Text("🤝", fontSize = 20.sp) }
                 // groups (when turned on): a small door to them; the home screen stays yours
