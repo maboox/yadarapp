@@ -88,6 +88,47 @@ class AiSettings(context: Context) {
 const val OPENROUTER_URL = "https://openrouter.ai/api/v1"
 const val AVALAI_URL = "https://api.avalai.ir/v1"
 
+/** How long one voice request may be: five minutes, with a warning in the last minute. */
+object VoiceLimits {
+    const val MAX_SECONDS = 300
+    const val WARN_SECONDS = 240
+    /** The longest part sent to be transcribed at once (stays under the server's upload limit). */
+    private const val PART_SECONDS = 240
+
+    /** "One minute left" style text for the last minute, or "" before it. */
+    fun warning(seconds: Int): String {
+        if (seconds < WARN_SECONDS) return ""
+        val left = (MAX_SECONDS - seconds).coerceAtLeast(0)
+        return if (left >= 60) t("۱ دقیقهٔ دیگر جا داری", "1 minute left") else t("${n(left)} ثانیهٔ دیگر جا داری", "$left s left")
+    }
+
+    /** Cuts a 16 kHz mono WAV made by [VoiceRecorder] into parts of at most four minutes (just the file when it is short). */
+    fun split(file: java.io.File, dir: java.io.File): List<java.io.File> {
+        val bytesPerSecond = 16_000 * 2
+        val max = PART_SECONDS * bytesPerSecond
+        val total = (file.length() - 44).toInt()
+        if (total <= max + bytesPerSecond * 10) return listOf(file)
+        val data = file.readBytes()
+        val out = mutableListOf<java.io.File>()
+        var offset = 44
+        while (offset < data.size) {
+            val len = minOf(max, data.size - offset)
+            if (len < bytesPerSecond / 2) break
+            val part = java.io.File.createTempFile("voice-part-", ".wav", dir)
+            part.outputStream().use { o ->
+                fun int(v: Int) = o.write(byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte()))
+                fun short(v: Int) = o.write(byteArrayOf(v.toByte(), (v shr 8).toByte()))
+                o.write("RIFF".toByteArray()); int(36 + len); o.write("WAVE".toByteArray())
+                o.write("fmt ".toByteArray()); int(16); short(1); short(1); int(16_000); int(bytesPerSecond); short(2); short(16)
+                o.write("data".toByteArray()); int(len); o.write(data, offset, len)
+            }
+            out += part
+            offset += len
+        }
+        return out.ifEmpty { listOf(file) }
+    }
+}
+
 /**
  * Records the user's voice as 16 kHz mono WAV inside the app, so no system assistant (such as Mi AI) is involved.
  * WAV works both with transcription models and as audio input for multimodal chat models.
@@ -119,7 +160,7 @@ class VoiceRecorder(private val context: Context) {
             while (running) {
                 val n = r.read(buffer, 0, buffer.size)
                 if (n <= 0) continue
-                synchronized(pcm) { if (pcm.size() < rate * 2 * 120) pcm.write(buffer, 0, n) }
+                synchronized(pcm) { if (pcm.size() < rate * 2 * VoiceLimits.MAX_SECONDS) pcm.write(buffer, 0, n) }
                 var peak = 0
                 var i = 0
                 while (i + 1 < n) { val v = kotlin.math.abs((buffer[i].toInt() and 0xFF) or (buffer[i + 1].toInt() shl 8)); if (v > peak) peak = v; i += 2 }
@@ -224,8 +265,20 @@ class OpenRouter(private val context: Context) {
      * (for example Whisper) use the transcription endpoint, falling back to a multimodal model if that fails.
      */
     suspend fun transcribe(file: java.io.File): String = withContext(Dispatchers.IO) {
+        // A long recording (more than about four minutes) goes in parts, so each one stays under the upload limit.
+        val parts = VoiceLimits.split(file, context.cacheDir)
+        if (parts.size > 1) {
+            file.delete()
+            return@withContext parts.mapIndexed { i, part ->
+                runCatching { transcribeOne(part) }.getOrElse { e -> parts.drop(i + 1).forEach { it.delete() }; throw e }
+            }.joinToString(" ").trim()
+        }
+        transcribeOne(file)
+    }
+
+    private fun transcribeOne(file: java.io.File): String = run {
         // Signed-in users without their own key: the Yadimo server transcribes and deducts tokens.
-        if (!settings.personal) return@withContext try { Account.transcribe(context, file).trim()
+        if (!settings.personal) return@run try { Account.transcribe(context, file).trim()
             .ifBlank { error(if (fa()) "صدایی تشخیص داده نشد" else "No speech recognized") } } finally { file.delete() }
         if (!Account.isLoggedIn(context)) { Account.loginRequested.value = true; file.delete()
             throw LoggedOutException(if (fa()) "برای استفاده از هوش مصنوعی وارد حسابت شو" else "Sign in to use the assistant") }
@@ -239,7 +292,7 @@ class OpenRouter(private val context: Context) {
             val errors = mutableListOf<String>()
             for ((name, attempt) in attempts) {
                 val text = runCatching(attempt).onFailure { errors += "$name: ${it.message}" }.getOrNull()?.trim()
-                if (!text.isNullOrBlank()) return@withContext text
+                if (!text.isNullOrBlank()) return@run text
             }
             error(errors.joinToString("\n").ifBlank { if (fa()) "صدایی تشخیص داده نشد" else "No speech recognized" })
         } finally { file.delete() }
@@ -438,6 +491,8 @@ User said: $text"""
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
         val raw = complete(body, 60_000)
         val items = parseJson(raw)
+        if (items.size > AssistantLimits.MAX_ACTIONS) error(if (fa()) "درخواست خیلی زیاد بود (${items.size} مورد)؛ در هر بار حداکثر ${AssistantLimits.MAX_ACTIONS} یادآوری می‌سازم."
+            else "Too many at once (${items.size}); at most ${AssistantLimits.MAX_ACTIONS} reminders per request.")
         val result = items.mapNotNull { runCatching { toReminder(it, text, zone, calendar) }.getOrNull() }
         if (result.isEmpty()) error(if (fa()) "یادآوری‌ای از این جمله پیدا نشد" else "No reminder found in that sentence")
         result
@@ -504,7 +559,8 @@ Rules:
 - If the request is ambiguous (several reminders could match) or unclear, do NOT act: return no actions and ask a short question in "reply".
 - Whenever "reply" asks the user something, also give "choices": 2 to 4 very short answers they can tap (e.g. ["صبح","شب"] or the titles of the matching reminders). The user's next message is their answer to your question; then do what they asked originally.
 - For questions ("what do I have this week?", "what's tomorrow?", "when is the next birthday?", "what is in my shopping note?") return no actions, put the matching items in "show", and give a short summary in "reply" (the cards show the details, so do not list everything in the text). "Next week" means the 7 days after this week ends (weeks start on Saturday in Persian).
-- The user may ask for several things at once; return one action per thing.
+- The user may ask for several things at once; return one action per thing, but never more than ${AssistantLimits.MAX_ACTIONS} actions in one answer.
+- Refuse unreasonable or wasteful requests instead of doing them: huge amounts (e.g. "make 10,000 reminders", "a reminder for every minute of the year"), long writing jobs (a book, a long essay or translation into a note), or the same thing repeated many times. Return no actions and reply in one short sentence that it is too much, suggesting a smaller request.
 - Rescheduling ("move it to Friday 5pm") is an update with first_at. Changing to repeat is an update with unit/every/...
 - Default times: morning 09:00, noon 12:00, afternoon 16:00, evening 18:00, night 21:00; a date without time keeps the reminder's time (or 09:00 for new ones).
 - "every 20 days" = DAYS/every=20; "20th of every month" = MONTHS/month_day=20; "every 8 hours" = HOURS/every=8.
@@ -582,6 +638,10 @@ User: $text"""
         val choices = json.optJSONArray("choices")?.let { arr ->
             (0 until arr.length()).map { arr.optString(it).trim().take(60) }.filter { it.isNotBlank() && it != "null" }.distinct().take(4)
         }.orEmpty().takeIf { actions.isEmpty() }.orEmpty()
+        // more than a sensible amount at once is not done at all (it would flood the phone and cost many tokens)
+        if (actions.size > AssistantLimits.MAX_ACTIONS) return@withContext AssistantResult(text,
+            if (fa()) "این درخواست خیلی زیاد بود (${actions.size} مورد). در هر درخواست حداکثر ${AssistantLimits.MAX_ACTIONS} مورد را انجام می‌دهم؛ کوچک‌ترش کن."
+            else "That was too much (${actions.size} items). I do at most ${AssistantLimits.MAX_ACTIONS} per request; make it smaller.", emptyList(), emptyList(), emptyList())
         AssistantResult(text, reply.ifBlank { if (actions.isEmpty() && shown.isEmpty()) (if (fa()) "متوجه نشدم؛ دوباره بگو." else "Sorry, I didn't get that.") else "" },
             actions, shown.distinctBy { (it.reminder?.id ?: -(it.note?.id ?: 0)) to it.at }, choices)
     }

@@ -44,7 +44,7 @@ fun GroupsScreen(onClose: () -> Unit, onEdit: (EditorRequest) -> Unit, actions: 
     var message by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { Groups.load(context); Groups.sync(context) }
     BackHandler { if (open != null) open = null else onClose() }
-    fun act(block: suspend () -> Unit) { scope.launch { message = runCatching { block() }.exceptionOrNull()?.message?.lineSequence()?.firstOrNull().orEmpty() } }
+    fun act(block: suspend () -> Unit) { scope.launch { message = runCatching { block() }.exceptionOrNull()?.let { Errors.explain(it).message }.orEmpty() } }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {

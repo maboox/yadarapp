@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Exact alarms: USE_EXACT_ALARM is granted automatically on Android 13+, SCHEDULE_EXACT_ALARM covers 12/12L. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -12,6 +13,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -22,6 +25,11 @@
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <package android:name="com.google.android.googlequicksearchbox" />
+        <!-- screen time: the names of the apps people can open, to list them and set limits -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
@@ -97,6 +105,11 @@
         <receiver android:name=".AnnounceReceiver" android:exported="false" />
         <receiver android:name=".RelationsReceiver" android:exported="false" />
         <receiver android:name=".MedReceiver" android:exported="false" />
+        <service android:name=".ScreenTimeService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keeps the app limits the user set (screen time)" />
+        </service>
+        <activity android:name=".LimitActivity" android:exported="false" android:theme="@style/Theme.Yadar.Alarm"
+            android:excludeFromRecents="true" android:launchMode="singleTask" android:taskAffinity="${applicationId}.limit" />
         <receiver android:name=".MedActionReceiver" android:exported="false" />
         <receiver android:name=".WidgetMidnightReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">

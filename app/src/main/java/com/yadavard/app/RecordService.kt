@@ -102,7 +102,11 @@ class RecordService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 delay(100)
                 val seconds = ((System.currentTimeMillis() - started) / 1000).toInt()
                 RecordSession.state.value = RecordSession.State(seconds, rec.level)
-                if (seconds >= MAX_SECONDS) { send(); break }
+                if (seconds >= MAX_SECONDS) {
+                    Toast.makeText(this@RecordService, t("به سقف ۵ دقیقه رسید و فرستاده شد؛ بقیه را در یک پیام دیگر بگو.",
+                        "Reached the 5-minute limit and was sent; say the rest in another message."), Toast.LENGTH_LONG).show()
+                    send(); break
+                }
             }
         }
     }
@@ -151,7 +155,8 @@ class RecordService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     CompositionLocalProvider(LocalLayoutDirection provides
                         if (AppDisplay.language == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                         val s by RecordSession.state.collectAsState()
-                        RecordPill(s.seconds, s.level, s.error, onCancel = { cancel() }, onSend = { send() })
+                        RecordPill(s.seconds, s.level, s.error.ifBlank { VoiceLimits.warning(s.seconds) }, onCancel = { cancel() }, onSend = { send() },
+                            warningOnly = s.error.isBlank())
                     }
                 }
             }
@@ -184,7 +189,7 @@ class RecordService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     companion object {
         private const val NOTIFICATION_ID = 999_999_011
         private const val ACTION_CANCEL = "com.yadavard.app.RECORD_CANCEL"
-        private const val MAX_SECONDS = 90
+        private const val MAX_SECONDS = VoiceLimits.MAX_SECONDS
         @Volatile private var instance: RecordService? = null
 
         /** Starts recording; call while the app is visible (the microphone needs that on new Android versions). */

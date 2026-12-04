@@ -119,7 +119,7 @@ fun FinanceScreen(initialDraft: Txn?, onClose: () -> Unit) {
                         // typed without the assistant: "۲۵۷ هزار اسنپ" opens the form filled in, to confirm
                         OutlinedTextField(quick, { quick = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
                             placeholder = { Text(t("بنویس: ۲۵۷ هزار اسنپ", "Type: 257 thousand taxi")) },
-                            leadingIcon = { Text("💸", fontSize = 18.sp) },
+                            leadingIcon = { Icon(Icons.Rounded.Payments, null) },
                             trailingIcon = { IconButton(onClick = { quickAdd(context, quick) { editing = it; quick = "" } }) { Icon(Icons.Rounded.Add, t("افزودن", "Add")) } },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { quickAdd(context, quick) { editing = it; quick = "" } }))
@@ -134,7 +134,7 @@ fun FinanceScreen(initialDraft: Txn?, onClose: () -> Unit) {
                     item { SummaryCard(income, expense, prevExpense, fa) }
                     if (month.isEmpty()) item { EmptyHint() }
                     else {
-                        item { BreakdownCard(month, breakdownIncome, { breakdownIncome = it }, fa) }
+                        item { BreakdownCard(month, breakdownIncome, { breakdownIncome = it }, fa) { editing = it } }
                         if (expense > 0) item { DaysCard(month, days, p, cal, zone, fa) }
                         item { Text(t("ثبت‌ها", "Entries"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp)) }
                         val today = LocalDate.now(zone)
@@ -236,8 +236,11 @@ private fun EmptyHint() {
 
 /** Where the money went (or came from): a ring and the list of categories with their share. */
 @Composable
-private fun BreakdownCard(month: List<Txn>, incomeView: Boolean, onSwitch: (Boolean) -> Unit, fa: Boolean) {
+private fun BreakdownCard(month: List<Txn>, incomeView: Boolean, onSwitch: (Boolean) -> Unit, fa: Boolean, onOpen: (Txn) -> Unit) {
     val context = LocalContext.current
+    // tapping a category opens the entries filed under it, right there
+    var open by remember(incomeView) { mutableStateOf<String?>(null) }
+    val zone = remember { ZoneId.systemDefault() }
     val rows = remember(month, incomeView) {
         month.filter { it.income == incomeView }.groupBy { it.category }.map { (k, v) -> k to v.sumOf { it.amount } }.sortedByDescending { it.second }
     }
@@ -268,14 +271,35 @@ private fun BreakdownCard(month: List<Txn>, incomeView: Boolean, onSwitch: (Bool
             }
             rows.forEach { (k, amount) ->
                 val c = Finance.cat(context, k)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val isOpen = open == k
+                Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { open = if (isOpen) null else k }.padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (isOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
                         Text(c.emoji, fontSize = 18.sp); Spacer(Modifier.width(8.dp))
                         Text(Finance.name(c), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(Money.format(amount, fa) + "  " + n(amount * 100 / total) + "٪".let { if (fa) it else "%" }, style = MaterialTheme.typography.labelLarge)
                     }
                     LinearProgressIndicator({ amount.toFloat() / total }, Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = Color(c.color),
                         trackColor = Color(c.color).copy(alpha = .15f))
+                    if (isOpen) {
+                        val entries = month.filter { it.category == k && it.income == incomeView }.sortedByDescending { it.at }
+                        Text(t("${n(entries.size)} ثبت در این ماه", "${entries.size} entries this month"), style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        entries.forEach { tx ->
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpen(tx) }
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(tx.note.ifBlank { Finance.name(c) }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(Dates.formatDate(Dates.localDate(tx.at, zone), AppDisplay.calendar, AppDisplay.language, withYear = false, withWeekday = true),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(Money.format(tx.amount, fa), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
                 }
             }
         }

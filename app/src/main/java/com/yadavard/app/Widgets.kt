@@ -67,6 +67,7 @@ object WidgetCommands {
     const val GROUPS = "com.yadavard.app.widget.GROUPS"
     const val RELATIONS = "com.yadavard.app.widget.RELATIONS"
     const val MEDS = "com.yadavard.app.widget.MEDS"
+    const val SCREEN = "com.yadavard.app.widget.SCREEN"
     const val EXPENSE = "com.yadavard.app.widget.EXPENSE"
     const val EXTRA_EXPENSE = "expense_json"
     const val EXTRA_DRAFT = "draft_json"

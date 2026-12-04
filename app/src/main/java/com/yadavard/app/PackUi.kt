@@ -87,7 +87,7 @@ fun PackExportDialog(items: List<Reminder>, preselected: Set<Long>, onDismiss: (
                     val chosen = active.filter { it.id in selected }
                     val title = name.ifBlank { t("پک یادآوری", "Reminder pack") }
                     runCatching { context.startActivity(Packs.shareIntent(context, title, Packs.build(title, chosen, options))) }
-                        .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                        .onFailure { Errors.show(it, t("پک فرستاده نشد", "The pack was not shared")) }
                 }, enabled = selected.isNotEmpty(), modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp)) {
                     Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(8.dp))
                     Text(t("ارسال پک (${n(selected.size)})", "Send pack (${selected.size})"))

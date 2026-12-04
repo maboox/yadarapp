@@ -82,15 +82,15 @@ fun SettingsScreen(padding: PaddingValues, count: Int, permissionTick: Int, onBa
             val ok = withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(Backup.export(Repo.all(context), Repo.notes(context), Finance.everything(context), Finance.exportCategories(context), Relations.exportJson(context), Meds.exportJson(context)).toByteArray()) } }
             }
-            Toast.makeText(context, if (ok.isSuccess) t("فایل پشتیبان ذخیره شد ✓", "Backup saved ✓")
-                else t("ذخیره نشد: ", "Save failed: ") + ok.exceptionOrNull()?.message, Toast.LENGTH_LONG).show()
+            if (ok.isSuccess) Toast.makeText(context, t("فایل پشتیبان ذخیره شد ✓", "Backup saved ✓"), Toast.LENGTH_LONG).show()
+            else Errors.show(ok.exceptionOrNull()!!, t("فایل پشتیبان ذخیره نشد", "The backup was not saved"))
         }
     }
     val packPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             runCatching { withContext(Dispatchers.IO) { Packs.parse(Packs.read(context, uri)) } }
                 .onSuccess(onPackImport)
-                .onFailure { Toast.makeText(context, it.message ?: t("فایل نامعتبر است", "Invalid file"), Toast.LENGTH_LONG).show() }
+                .onFailure { Errors.show(it, t("پک باز نشد", "The pack could not be opened")) }
         }
     }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -101,8 +101,8 @@ fun SettingsScreen(padding: PaddingValues, count: Int, permissionTick: Int, onBa
                     Backup.restore(context, json, AppDisplay.language == AppLanguage.FA)
                 }
             }
-            Toast.makeText(context, result.fold({ t("${n(it)} یادآوری بازیابی شد ✓", "$it reminders restored ✓") },
-                { t("بازیابی نشد: ", "Restore failed: ") + it.message }), Toast.LENGTH_LONG).show()
+            result.onSuccess { Toast.makeText(context, t("${n(it)} یادآوری بازیابی شد ✓", "$it reminders restored ✓"), Toast.LENGTH_LONG).show() }
+                .onFailure { Errors.show(it, t("بازیابی نشد", "Restore failed")) }
         }
     }
 
@@ -278,6 +278,7 @@ fun SettingsScreen(padding: PaddingValues, count: Int, permissionTick: Int, onBa
         item { GroupsToggleCard() }
         item { RelationsPluginCard() }
         item { MedsPluginCard() }
+        item { ScreenTimePluginCard() }
         item { GamePluginCard() }
         item { AiCard() }
 
@@ -359,8 +360,8 @@ private fun CloudSyncSection() {
                 @Suppress("UNUSED_VARIABLE") val read = tick
                 val last = CloudSync.lastSync(context)
                 val err = CloudSync.lastError(context)
-                Text(when {
-                    err.isNotBlank() -> t("آخرین تلاش انجام نشد: ", "Last try failed: ") + err
+                if (err.isNotBlank()) ErrorBlock(Errors.explainText(err, t("آخرین همگام‌سازی انجام نشد", "The last sync failed")), MaterialTheme.colorScheme.onSecondaryContainer)
+                else Text(when {
                     last > 0 -> t("آخرین همگام‌سازی: ", "Last synced: ") + Dates.formatDateTime(last, java.time.ZoneId.systemDefault(), AppDisplay.calendar, AppDisplay.language, withYear = false)
                     else -> t("در حال همگام‌سازی…", "Syncing…")
                 }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -379,7 +380,7 @@ private fun CloudSyncSection() {
             scope.launch {
                 runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { CloudSync.wipe(context) } }
                     .onSuccess { on = false; Toast.makeText(context, t("نسخهٔ ابری پاک شد", "Cloud copy deleted"), Toast.LENGTH_SHORT).show() }
-                    .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                    .onFailure { Errors.show(it, t("نسخهٔ ابری پاک نشد", "The cloud copy was not deleted")) }
             }
         }) { Text(t("پاک کن", "Delete")) } },
         dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text(t("انصراف", "Cancel")) } })
@@ -511,7 +512,7 @@ private fun AiCard(advancedUnlocked: Boolean = false) {
             pickingAudio = audio; picking = true; loading = true; models = emptyList(); search = ""
             scope.launch {
                 try { models = OpenRouter(context).models(transcription = audio) }
-                catch (e: Exception) { Toast.makeText(context, e.message, Toast.LENGTH_LONG).show(); picking = false }
+                catch (e: Exception) { Errors.show(e, t("فهرست مدل‌ها گرفته نشد", "Could not load the models")); picking = false }
                 finally { loading = false }
             }
         }

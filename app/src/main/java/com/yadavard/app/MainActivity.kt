@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
         Announce.schedule(this)
         Relations.schedule(this)
         Meds.schedule(this)
+        ScreenTime.ensureService(this)
         lifecycleScope.launch { Announce.check(this@MainActivity, inApp = true) }
         // If an alarm is still ringing, always give the user its screen so it can be stopped.
         val ringing = AlertService.ringingId()
@@ -223,6 +224,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
     var showFinance by rememberSaveable { mutableStateOf(false) }
     var showRelations by rememberSaveable { mutableStateOf(false) }
     var showMeds by rememberSaveable { mutableStateOf(false) }
+    var showScreen by rememberSaveable { mutableStateOf(false) }
     // an entry the assistant proposed, to correct in the money screen
     var financeDraft by remember { mutableStateOf<Txn?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -273,7 +275,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                 val uri = c.data ?: c.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
                 if (uri != null) runCatching { withContext(Dispatchers.IO) { Packs.parse(Packs.read(context, uri)) } }
                     .onSuccess { packImport = it }
-                    .onFailure { Toast.makeText(context, it.message ?: t("فایل نامعتبر است", "Invalid file"), Toast.LENGTH_LONG).show() }
+                    .onFailure { Errors.show(it, t("پک باز نشد", "The pack could not be opened")) }
             }
             WidgetCommands.ADD -> { tab = Tab.HOME; editor = EditorRequest(null, null) }
             WidgetCommands.VOICE -> { tab = Tab.HOME; startVoice() }
@@ -288,6 +290,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
             WidgetCommands.GROUPS -> { tab = Tab.HOME; showGroups = true }
             WidgetCommands.RELATIONS -> { tab = Tab.HOME; showRelations = true }
             WidgetCommands.MEDS -> { tab = Tab.HOME; showMeds = true }
+            WidgetCommands.SCREEN -> { tab = Tab.HOME; showScreen = true }
             WidgetCommands.EXPENSE -> {
                 val draft = c.getStringExtra(WidgetCommands.EXTRA_EXPENSE)?.let { runCatching { Finance.fromJson(org.json.JSONObject(it)) }.getOrNull() }
                 tab = Tab.HOME; financeDraft = draft; showFinance = true
@@ -416,7 +419,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                 when (current) {
                     Tab.HOME -> HomeScreen(items, now, padding, actions, quickText, { quickText = it }, permissionTick,
                         onFixPermissions = { tab = Tab.SETTINGS }, onProfile = { tab = Tab.PROFILE }, onGroups = { showGroups = true },
-                        onFinance = { financeDraft = null; showFinance = true }, onRelations = { showRelations = true }, onMeds = { showMeds = true })
+                        onFinance = { financeDraft = null; showFinance = true }, onRelations = { showRelations = true }, onMeds = { showMeds = true }, onScreenTime = { showScreen = true })
                     Tab.CALENDAR -> CalendarScreen(items, now, padding, calendarDay, { calendarDay = it }, actions)
                     Tab.NOTES -> NotesScreen(notes, padding, onOpen = { noteEditor = it ?: Note(title = "") },
                         onPin = { vm.saveNote(it.copy(pinned = !it.pinned)) }, onDelete = { vm.deleteNote(it) },
@@ -468,6 +471,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
         packExport?.let { pre -> PackExportDialog(items, pre) { packExport = null } }
         if (loginRequested) LoginDialog { Account.loginRequested.value = false }
         GameCheerDialog()
+        ErrorDialogHost()
         AnnounceDialog()
         if (bazaarSignIn.error.isNotBlank()) AlertDialog(onDismissRequest = { bazaarSignIn.error = "" },
             text = { Text(bazaarSignIn.error) },
@@ -521,6 +525,9 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
         // money opens over the home screen too
         AnimatedVisibility(showFinance, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
             FinanceScreen(financeDraft, onClose = { showFinance = false; financeDraft = null })
+        }
+        AnimatedVisibility(showScreen, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
+            ScreenTimeScreen(onClose = { showScreen = false })
         }
         // medicine and health open over the home screen as well
         AnimatedVisibility(showMeds, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {

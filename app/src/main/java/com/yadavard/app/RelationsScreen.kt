@@ -417,7 +417,7 @@ private fun BulkAddDialog(levels: List<RelLevel>, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<Errors.Info?>(null) }
     var drafts by remember { mutableStateOf<List<OpenRouter.PersonDraft>?>(null) }
     val levelOf = remember { mutableStateMapOf<Int, String>() }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) recording = true }
@@ -425,11 +425,11 @@ private fun BulkAddDialog(levels: List<RelLevel>, onDismiss: () -> Unit) {
     if (recording) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             VoiceCapture(onCancel = { recording = false }, onSend = { file ->
-                recording = false; busy = true; error = ""
+                recording = false; busy = true; error = null
                 scope.launch {
                     runCatching { OpenRouter(context).transcribe(file) }
                         .onSuccess { text = (text + " " + it).trim() }
-                        .onFailure { error = it.message?.lineSequence()?.firstOrNull().orEmpty() }
+                        .onFailure { error = Errors.explain(it) }
                     busy = false
                 }
             }, modifier = Modifier.navigationBarsPadding().padding(bottom = 32.dp))
@@ -450,7 +450,7 @@ private fun BulkAddDialog(levels: List<RelLevel>, onDismiss: () -> Unit) {
                         else mic.launch(Manifest.permission.RECORD_AUDIO)
                     }, enabled = !busy) { Icon(Icons.Rounded.Mic, null); Spacer(Modifier.width(6.dp)); Text(t("گفتن با صدا", "Speak")) }
                     if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    error?.let { ErrorBlock(it) }
                 } else {
                     Text(t("این‌ها را فهمیدم؛ اگر لازم بود سطح را عوض کن.", "This is what I understood; change a level if needed."), style = MaterialTheme.typography.bodySmall)
                     d.forEachIndexed { i, p ->
@@ -467,11 +467,11 @@ private fun BulkAddDialog(levels: List<RelLevel>, onDismiss: () -> Unit) {
         confirmButton = {
             val d = drafts
             if (d == null) TextButton(enabled = text.isNotBlank() && !busy, onClick = {
-                busy = true; error = ""
+                busy = true; error = null
                 scope.launch {
                     runCatching { OpenRouter(context).extractPeople(text, levels) }
-                        .onSuccess { r -> if (r.isEmpty()) error = t("اسمی پیدا نشد.", "No names found.") else drafts = r }
-                        .onFailure { error = it.message?.lineSequence()?.firstOrNull().orEmpty() }
+                        .onSuccess { r -> if (r.isEmpty()) error = Errors.Info(t("اسمی پیدا نشد.", "No names found."), "") else drafts = r }
+                        .onFailure { error = Errors.explain(it) }
                     busy = false
                 }
             }) { Text(t("بفهم", "Understand")) }
@@ -705,7 +705,7 @@ fun RelationsPluginCard() {
     var minutes by remember { mutableIntStateOf(Relations.digestMinutes(context)) }
     var pickTime by remember { mutableStateOf(false) }
     var levels by remember { mutableStateOf(false) }
-    SettingsCard(t("ارتباطات", "Relationships"), Icons.Rounded.Groups,
+    SettingsCard(t("ارتباطات", "Relationships"), Icons.Rounded.People,
         summary = t("یادآوری خبر گرفتن از آدم‌ها، سطح‌ها و آمار", "Staying in touch: levels, a daily summary and stats"), collapsible = true, startExpanded = on) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("ارتباطات روشن باشد", "Turn on relationships"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

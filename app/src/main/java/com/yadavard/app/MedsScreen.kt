@@ -569,16 +569,16 @@ private fun MedsVoiceDialog(onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<Errors.Info?>(null) }
     var drafts by remember { mutableStateOf<List<OpenRouter.MedDraft>?>(null) }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) recording = true }
     if (recording) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             VoiceCapture(onCancel = { recording = false }, onSend = { file ->
-                recording = false; busy = true; error = ""
+                recording = false; busy = true; error = null
                 scope.launch {
                     runCatching { OpenRouter(context).transcribe(file) }.onSuccess { text = (text + " " + it).trim() }
-                        .onFailure { error = it.message?.lineSequence()?.firstOrNull().orEmpty() }
+                        .onFailure { error = Errors.explain(it) }
                     busy = false
                 }
             }, modifier = Modifier.navigationBarsPadding().padding(bottom = 32.dp))
@@ -599,7 +599,7 @@ private fun MedsVoiceDialog(onDismiss: () -> Unit) {
                         else mic.launch(Manifest.permission.RECORD_AUDIO)
                     }, enabled = !busy) { Icon(Icons.Rounded.Mic, null); Spacer(Modifier.width(6.dp)); Text(t("گفتن با صدا", "Speak")) }
                     if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    error?.let { ErrorBlock(it) }
                 } else {
                     Text(t("این‌ها را فهمیدم؛ بعد از افزودن می‌توانی هر کدام را ویرایش کنی (موجودی را هم همان‌جا بنویس).", "This is what I understood; edit each one after adding (and set the stock there)."), style = MaterialTheme.typography.bodySmall)
                     d.forEach { m ->
@@ -622,11 +622,11 @@ private fun MedsVoiceDialog(onDismiss: () -> Unit) {
         confirmButton = {
             val d = drafts
             if (d == null) TextButton(enabled = text.isNotBlank() && !busy, onClick = {
-                busy = true; error = ""
+                busy = true; error = null
                 scope.launch {
                     runCatching { OpenRouter(context).extractMeds(text) }
-                        .onSuccess { r -> if (r.isEmpty()) error = t("دارویی پیدا نشد.", "No medicines found.") else drafts = r }
-                        .onFailure { error = it.message?.lineSequence()?.firstOrNull().orEmpty() }
+                        .onSuccess { r -> if (r.isEmpty()) error = Errors.Info(t("دارویی پیدا نشد.", "No medicines found."), "") else drafts = r }
+                        .onFailure { error = Errors.explain(it) }
                     busy = false
                 }
             }) { Text(t("بفهم", "Understand")) }

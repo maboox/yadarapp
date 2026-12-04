@@ -34,6 +34,8 @@ object AssistantSession {
         val actions: List<AssistantAction> = emptyList(),
         val shown: List<ShownItem> = emptyList(),
         val message: String = "",
+        /** The original error behind [message], shown under "Details". */
+        val detail: String = "",
         /** Quick answers when the assistant asked something; tapping one (or answering by voice) continues. */
         val choices: List<String> = emptyList(),
         /** Money entries just saved, so "Undo" can take them back for a few seconds. */
@@ -60,6 +62,12 @@ object AssistantSession {
 
     private fun start(app: Context, file: File?, text: String?, host: BubbleHost) {
         job?.cancel()
+        if (text != null && text.length > AssistantLimits.MAX_TEXT) {
+            _state.value = State(stage = Stage.ERROR, host = host, heard = text.take(80) + "…",
+                message = t("متن خیلی طولانی است (${n(text.length)} حرف). حداکثر ${n(AssistantLimits.MAX_TEXT)} حرف بفرست یا در چند پیام بگو.",
+                    "The text is too long (${text.length} characters). Send at most ${AssistantLimits.MAX_TEXT}, or split it."))
+            return
+        }
         if (_state.value.stage == Stage.IDLE) history.clear()
         spoken = file != null
         _state.value = State(stage = if (file != null) Stage.TRANSCRIBING else Stage.THINKING, host = host, heard = text.orEmpty())
@@ -77,13 +85,13 @@ object AssistantSession {
                 lastAudio = keep
                 try { ai.transcribe(file) } catch (e: Exception) {
                     log(emptyMap(), failed = true)
-                    fail(accountProblem(e) ?: (t("تبدیل صدا انجام نشد. ", "Could not transcribe. ") + (e.message ?: ""))); return@launch
+                    fail(Errors.explain(e, t("صدا به متن تبدیل نشد", "Could not transcribe"))); return@launch
                 }
             } else text.orEmpty()
             _state.value = _state.value.copy(stage = Stage.THINKING, heard = heard)
             val result = try { ai.assist(heard, history.toList()) } catch (e: Exception) {
                 log(emptyMap(), failed = true)
-                fail(accountProblem(e) ?: (t("دستیار پاسخ نداد. ", "The assistant did not answer. ") + (e.message ?: ""))); return@launch
+                fail(Errors.explain(e, t("دستیار پاسخ نداد", "The assistant did not answer"))); return@launch
             }
             log(UsageLog.countsOf(result.actions, question = result.actions.isEmpty()))
             history.add(heard to result.reply)
@@ -105,7 +113,8 @@ object AssistantSession {
         else -> null
     }
 
-    private fun fail(message: String) { _state.value = _state.value.copy(stage = Stage.ERROR, message = message) }
+    private fun fail(message: String) { _state.value = _state.value.copy(stage = Stage.ERROR, message = message, detail = "") }
+    private fun fail(info: Errors.Info) { _state.value = _state.value.copy(stage = Stage.ERROR, message = info.message, detail = info.detail) }
 
     fun retry(context: Context) {
         val s = _state.value

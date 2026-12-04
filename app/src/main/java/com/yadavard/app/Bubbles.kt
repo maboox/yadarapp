@@ -44,19 +44,24 @@ fun VoiceCapture(onCancel: () -> Unit, onSend: (File) -> Unit, modifier: Modifie
             error = t("میکروفون در دسترس نیست", "Microphone unavailable"); return@LaunchedEffect
         }
         val started = System.currentTimeMillis()
-        while (!sending && seconds < 90) {
+        while (!sending && seconds < VoiceLimits.MAX_SECONDS) {
             delay(80)
             level = recorder.level
             seconds = ((System.currentTimeMillis() - started) / 1000).toInt()
         }
-        if (!sending) { sending = true; recorder.stop()?.let(onSend) ?: onCancel() }
+        if (!sending) {
+            sending = true
+            android.widget.Toast.makeText(context, t("به سقف ۵ دقیقه رسید و فرستاده شد؛ بقیه را در یک پیام دیگر بگو.",
+                "Reached the 5-minute limit and was sent; say the rest in another message."), android.widget.Toast.LENGTH_LONG).show()
+            recorder.stop()?.let(onSend) ?: onCancel()
+        }
     }
     // Yadimo flies up from behind the pill and sits on its edge; the pill is drawn after it, so it covers Yadimo's
     // feet. It floats above the pill without taking room, so neither Yadimo nor its bubble moves anything else.
     val yadimo = rememberYadimoEnabled()
     Box(modifier) {
         if (yadimo) Box(Modifier.align(Alignment.TopCenter).floatAboveCenter(overlap = 30.dp)) { YadimoGreeting() }
-        RecordPill(seconds, level, error,
+        RecordPill(seconds, level, error.ifBlank { VoiceLimits.warning(seconds) }, warningOnly = error.isBlank(),
             onCancel = { recorder.discard(); onCancel() },
             onSend = { if (!sending) { sending = true; val f = recorder.stop(); if (f != null) onSend(f) else onCancel() } })
     }
@@ -64,7 +69,7 @@ fun VoiceCapture(onCancel: () -> Unit, onSend: (File) -> Unit, modifier: Modifie
 
 /** The pill itself (timer, level, Cancel, Send); used in the app and in the floating recorder. */
 @Composable
-fun RecordPill(seconds: Int, level: Float, error: String, onCancel: () -> Unit, onSend: () -> Unit, modifier: Modifier = Modifier) {
+fun RecordPill(seconds: Int, level: Float, error: String, onCancel: () -> Unit, onSend: () -> Unit, modifier: Modifier = Modifier, warningOnly: Boolean = false) {
     val scale by animateFloatAsState(1f + level * 0.7f, label = "level")
     val scheme = MaterialTheme.colorScheme
     Surface(modifier, shape = RoundedCornerShape(40.dp), color = scheme.surfaceContainerHigh, shadowElevation = 10.dp) {
@@ -78,10 +83,14 @@ fun RecordPill(seconds: Int, level: Float, error: String, onCancel: () -> Unit, 
                 Box(Modifier.size(14.dp).clip(CircleShape).background(scheme.error))
             }
             Spacer(Modifier.width(6.dp))
-            Text(if (error.isNotBlank()) error else n("%d:%02d".format(seconds / 60, seconds % 60)),
-                style = MaterialTheme.typography.titleMedium, color = if (error.isNotBlank()) scheme.error else scheme.onSurface)
+            Column {
+                Text(if (error.isNotBlank() && !warningOnly) error else n("%d:%02d".format(seconds / 60, seconds % 60)),
+                    style = MaterialTheme.typography.titleMedium, color = if (error.isNotBlank() && !warningOnly) scheme.error else scheme.onSurface)
+                // the last minute of the five: how much is left
+                if (warningOnly && error.isNotBlank()) Text(error, style = MaterialTheme.typography.labelSmall, color = scheme.error)
+            }
             Spacer(Modifier.width(12.dp))
-            FilledIconButton(onClick = onSend, enabled = error.isBlank(), modifier = Modifier.size(52.dp)) {
+            FilledIconButton(onClick = onSend, enabled = error.isBlank() || warningOnly, modifier = Modifier.size(52.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.Send, t("ارسال", "Send"))
             }
         }
@@ -216,7 +225,7 @@ private fun ErrorBubble(state: AssistantSession.State) {
     BubbleSurface(MaterialTheme.colorScheme.errorContainer) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.heard.isNotBlank()) Text("«${state.heard}»", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
-            Text(state.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            ErrorBlock(Errors.Info(state.message, state.detail), MaterialTheme.colorScheme.onErrorContainer)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { AssistantSession.dismiss() }) { Text(t("بستن", "Close")) }
                 if (state.heard.isNotBlank()) TextButton(onClick = { AssistantSession.dismiss(); AssistantSession.saveSimple(context, state.heard) }) {

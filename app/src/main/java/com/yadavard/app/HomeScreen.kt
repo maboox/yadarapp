@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -49,7 +51,7 @@ import java.time.ZoneId
 @Composable
 fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions: ReminderActions,
                quickText: String, onQuickText: (String) -> Unit, permissionTick: Int, onFixPermissions: () -> Unit, onProfile: () -> Unit = {},
-               onGroups: () -> Unit = {}, onFinance: () -> Unit = {}, onRelations: () -> Unit = {}, onMeds: () -> Unit = {}) {
+               onGroups: () -> Unit = {}, onFinance: () -> Unit = {}, onRelations: () -> Unit = {}, onMeds: () -> Unit = {}, onScreenTime: () -> Unit = {}) {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -95,33 +97,9 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                     Text(Dates.otherCalendars(today, AppDisplay.calendar, AppDisplay.language), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // The streak, when there is one; a tap opens the profile.
-                    if (rememberPluginOn(Plugin.MEDS)) {
-                        val needs by produceState(0, Meds.tick, now / 60_000L) { value = withContext(Dispatchers.IO) { Meds.attention(context) } }
-                        if (needs > 0) AssistChip(onClick = onMeds, modifier = Modifier.padding(top = 4.dp),
-                            label = { Text(t("💊 ${n(needs)} مورد دارو", "💊 ${needs} medicine item(s)")) })
-                    }
-                    // people you are late in contacting (relationships feature, only when someone is late)
-                    if (rememberPluginOn(Plugin.RELATIONS)) {
-                        val late by produceState(0, Relations.tick, now / 3_600_000L) { value = withContext(Dispatchers.IO) { Relations.lateCount(context) } }
-                        if (late > 0) AssistChip(onClick = onRelations, modifier = Modifier.padding(top = 4.dp),
-                            label = { Text(t("🤝 ${n(late)} نفر عقب‌افتاده", "🤝 $late people waiting")) })
-                    }
                     (if (Plugins.gameOn) Game.state?.takeIf { it.facts.streak > 1 } else null)?.let { g ->
                         AssistChip(onClick = onProfile, modifier = Modifier.padding(top = 4.dp),
                             label = { Text(t("🔥 ${n(g.facts.streak)} روز پشت سر هم", "🔥 ${g.facts.streak}-day streak")) })
-                    }
-                }
-                // money (when turned on in Settings): the 💰 button opens the month's income and expense
-                if (remember(Finance.tick) { Finance.enabled(context) }) FilledTonalIconButton(onClick = onFinance) { Text("💰", fontSize = 20.sp) }
-                // medicine (when turned on): a small door; doses due and medicines running low show as a chip under the date
-                if (rememberPluginOn(Plugin.MEDS)) FilledTonalIconButton(onClick = onMeds) { Text("💊", fontSize = 20.sp) }
-                // relationships (when turned on): a small door; late people show as a chip under the date
-                if (rememberPluginOn(Plugin.RELATIONS)) FilledTonalIconButton(onClick = onRelations) { Text("🤝", fontSize = 20.sp) }
-                // groups (when turned on): a small door to them; the home screen stays yours
-                val groups by Groups.state.collectAsState()
-                if (remember(groups.tick) { Groups.enabled(context) }) FilledTonalIconButton(onClick = onGroups) {
-                    BadgedBox(badge = { if (groups.invites.isNotEmpty()) Badge { Text(n(groups.invites.size)) } }) {
-                        Icon(Icons.Rounded.Groups, t("گروه‌ها", "Groups"))
                     }
                 }
                 FilledTonalIconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
@@ -129,6 +107,8 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                 }
             }
         }
+        // the features that are on, as a row of doors under the greeting (with what waits in each)
+        item(key = "features") { FeatureRow(now, onFinance, onMeds, onRelations, onGroups, onScreenTime) }
         if (searching) item(key = "search") {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text(t("جست‌وجو در یادآوری‌ها", "Search reminders")) },
@@ -353,7 +333,7 @@ private fun QuickAddCard(text: String, onText: (String) -> Unit, now: Long, acti
                     actions.assistant(text)
                     onText("")
                 } catch (e: Exception) {
-                    Toast.makeText(context, e.message ?: t("تحلیل انجام نشد", "Could not understand"), Toast.LENGTH_LONG).show()
+                    Errors.show(e, t("درخواست انجام نشد", "The request failed"))
                 } finally { busy = false }
             }
             return
@@ -459,5 +439,38 @@ private fun PreviewChip(icon: ImageVector, text: String, color: Color) {
         Icon(icon, null, tint = color, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))
         Text(text, color = color, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+
+/** One door per feature that is on (money, medicine, relationships, groups, screen time), in the app's own icon style. */
+@Composable
+private fun FeatureRow(now: Long, onFinance: () -> Unit, onMeds: () -> Unit, onRelations: () -> Unit, onGroups: () -> Unit, onScreenTime: () -> Unit) {
+    val context = LocalContext.current
+    val finance = remember(Finance.tick) { Finance.enabled(context) }
+    val meds = rememberPluginOn(Plugin.MEDS)
+    val relations = rememberPluginOn(Plugin.RELATIONS)
+    val screen = rememberPluginOn(Plugin.SCREEN)
+    val groups by Groups.state.collectAsState()
+    val groupsOn = remember(groups.tick) { Groups.enabled(context) }
+    if (!finance && !meds && !relations && !groupsOn && !screen) return
+    val needs by produceState(0, Meds.tick, now / 60_000L, meds) { value = if (meds) withContext(Dispatchers.IO) { Meds.attention(context) } else 0 }
+    val late by produceState(0, Relations.tick, now / 3_600_000L, relations) { value = if (relations) withContext(Dispatchers.IO) { Relations.lateCount(context) } else 0 }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        @Composable
+        fun door(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, count: Int, onClick: () -> Unit) {
+            FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(label)
+                if (count > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    Badge(containerColor = MaterialTheme.colorScheme.error) { Text(n(count)) }
+                }
+            }
+        }
+        if (finance) door(Icons.Rounded.AccountBalanceWallet, t("دخل و خرج", "Money"), 0, onFinance)
+        if (meds) door(Icons.Rounded.Medication, t("دارو", "Medicine"), needs, onMeds)
+        if (relations) door(Icons.Rounded.People, t("ارتباطات", "People"), late, onRelations)
+        if (groupsOn) door(Icons.Rounded.Groups, t("گروه‌ها", "Groups"), groups.invites.size, onGroups)
+        if (screen) door(Icons.Rounded.HourglassBottom, t("زمان صفحه", "Screen time"), 0, onScreenTime)
     }
 }

@@ -31,6 +31,13 @@ sealed class AssistantAction {
 /** An existing reminder (at a given occurrence) or note the assistant points to when answering a question. */
 data class ShownItem(val reminder: Reminder? = null, val note: Note? = null, val at: Long = 0)
 
+/** What one request to the assistant may do, so a careless or abusive request cannot flood the phone or burn tokens. */
+object AssistantLimits {
+    const val MAX_ACTIONS = 25
+    /** A typed request longer than this is not sent. */
+    const val MAX_TEXT = 2000
+}
+
 data class AssistantResult(val heard: String, val reply: String, val actions: List<AssistantAction>,
                            val shown: List<ShownItem> = emptyList(), val choices: List<String> = emptyList())
 

@@ -69,7 +69,7 @@ object CloudSync {
             p.edit().putLong("last_ok", System.currentTimeMillis()).putString("last_error", "").apply()
         } catch (e: Exception) {
             android.util.Log.w("YadimoSync", "sync failed", e)
-            p.edit().putString("last_error", e.message?.lineSequence()?.firstOrNull().orEmpty()).apply()
+            p.edit().putString("last_error", (e.javaClass.simpleName + ": " + e.message.orEmpty()).take(600)).apply()
         }
     }
 
