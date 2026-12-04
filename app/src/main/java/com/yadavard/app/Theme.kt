@@ -127,7 +127,7 @@ class ThemeSpec(
 
 val themes = listOf(
     ThemeSpec(ThemeColor.VIOLET, "یادیمو", "Yadimo", 0xFF5B4BDB, 0xFFB9B0FF, 0xFF0F9D8A, 0xFFE07A2E,
-        0xFFF6F5FB, 0xFFFFFFFF, 0xFF110F1A, 0xFF1B1926, listOf(0xFF3B2DB0, 0xFF5B4BDB, 0xFF8F7BFF)),
+        0xFFF7F5FF, 0xFFFFFFFF, 0xFF110F1A, 0xFF1B1926, listOf(0xFF3B2DB0, 0xFF5B4BDB, 0xFF8F7BFF), corner = 22),
     ThemeSpec(ThemeColor.OCEAN, "اقیانوس", "Ocean", 0xFF1667C7, 0xFF8EC2FF, 0xFF00897B, 0xFF7B5CD6,
         0xFFEFF5FB, 0xFFFFFFFF, 0xFF0B1220, 0xFF132033, listOf(0xFF0B3D91, 0xFF1667C7, 0xFF35B6E5), corner = 26),
     ThemeSpec(ThemeColor.FOREST, "جنگل", "Forest", 0xFF2E7D4F, 0xFF8BD7A8, 0xFF8D6E2F, 0xFFC0573A,

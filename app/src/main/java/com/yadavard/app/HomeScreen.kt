@@ -109,6 +109,8 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
         }
         // the features that are on, as a row of doors under the greeting (with what waits in each)
         item(key = "features") { FeatureRow(now, onFinance, onMeds, onRelations, onGroups, onScreenTime) }
+        // the rest of today in the same list: medicine doses and people to get in touch with
+        item(key = "extras") { TodayExtras(now, onMeds, onRelations) }
         if (searching) item(key = "search") {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text(t("جست‌وجو در یادآوری‌ها", "Search reminders")) },

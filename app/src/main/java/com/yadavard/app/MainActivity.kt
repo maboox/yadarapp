@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home as OutlinedHome
 import androidx.compose.material.icons.rounded.*
@@ -194,8 +195,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun restore(r: Reminder) = io { if (r.inGroup) Groups.saveItem(context, r) else Repo.save(context, r) }
 }
 
-/** The screens; SETTINGS has no tab of its own, it opens from the gear on the profile. */
-enum class Tab { HOME, CALENDAR, NOTES, STATS, PROFILE, SETTINGS }
+/**
+ * The screens. The bar has Today, Calendar, the microphone, Tools and Me; NOTES opens from Tools, STATS and SETTINGS
+ * from Me.
+ */
+enum class Tab { HOME, CALENDAR, TOOLS, NOTES, STATS, PROFILE, SETTINGS }
 
 /** What the editor is opened with: an existing reminder or a pre-filled draft for a new one. */
 data class EditorRequest(val original: Reminder?, val draft: Reminder?, val key: Long = System.nanoTime())
@@ -380,7 +384,9 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
     // the notes feature can be switched off in Settings → Features; its tab goes with it
     val notesOn = rememberPluginOn(Plugin.NOTES)
     LaunchedEffect(notesOn, tab) { if (!notesOn && tab == Tab.NOTES) tab = Tab.HOME }
-    BackHandler(enabled = editor == null && tab != Tab.HOME) { tab = if (tab == Tab.SETTINGS) Tab.PROFILE else Tab.HOME }
+    BackHandler(enabled = editor == null && tab != Tab.HOME) {
+        tab = when (tab) { Tab.SETTINGS, Tab.STATS -> Tab.PROFILE; Tab.NOTES -> Tab.TOOLS; else -> Tab.HOME }
+    }
     // something in the settings needs attention (e.g. notification permission): a dot on the profile tab and the gear
     val settingsAlert = remember(permissionTick) { !allCriticalGranted(context) }
 
@@ -390,16 +396,23 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
                     NavigationBarItem(selected = tab == Tab.HOME, onClick = { tab = Tab.HOME },
-                        icon = { Icon(if (tab == Tab.HOME) Icons.Rounded.Home else Icons.Outlined.OutlinedHome, null) }, label = { Text(t("خانه", "Home")) })
+                        icon = { Icon(if (tab == Tab.HOME) Icons.Rounded.Home else Icons.Outlined.OutlinedHome, null) }, label = { Text(t("امروز", "Today")) })
                     NavigationBarItem(selected = tab == Tab.CALENDAR, onClick = { tab = Tab.CALENDAR },
                         icon = { Icon(Icons.Rounded.CalendarMonth, null) }, label = { Text(t("تقویم", "Calendar")) })
-                    if (notesOn) NavigationBarItem(selected = tab == Tab.NOTES, onClick = { tab = Tab.NOTES },
-                        icon = { Icon(Icons.Rounded.StickyNote2, null) }, label = { Text(t("یادداشت", "Notes")) })
-                    NavigationBarItem(selected = tab == Tab.STATS, onClick = { tab = Tab.STATS },
-                        icon = { Icon(Icons.Rounded.Insights, null) }, label = { Text(t("آمار", "Stats")) })
-                    NavigationBarItem(selected = tab == Tab.PROFILE || tab == Tab.SETTINGS, onClick = { tab = Tab.PROFILE },
+                    // the assistant, always in the middle
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        Surface(onClick = { startVoice() }, shape = CircleShape, shadowElevation = 6.dp,
+                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(60.dp).offset(y = (-6).dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Mic, t("دستیار صوتی", "Voice assistant"), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                    }
+                    NavigationBarItem(selected = tab == Tab.TOOLS || tab == Tab.NOTES, onClick = { tab = Tab.TOOLS },
+                        icon = { Icon(Icons.Rounded.Apps, null) }, label = { Text(t("ابزارها", "Tools")) })
+                    NavigationBarItem(selected = tab == Tab.PROFILE || tab == Tab.SETTINGS || tab == Tab.STATS, onClick = { tab = Tab.PROFILE },
                         icon = { BadgedBox(badge = { if (settingsAlert) Badge() }) { Icon(Icons.Rounded.AccountCircle, null) } },
-                        label = { Text(t("پروفایل", "Profile"), maxLines = 1) })
+                        label = { Text(t("من", "Me"), maxLines = 1) })
                 }
             },
             floatingActionButton = {
@@ -424,8 +437,19 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                     Tab.NOTES -> NotesScreen(notes, padding, onOpen = { noteEditor = it ?: Note(title = "") },
                         onPin = { vm.saveNote(it.copy(pinned = !it.pinned)) }, onDelete = { vm.deleteNote(it) },
                         onSave = { vm.saveNote(it) })
+                    Tab.TOOLS -> ToolsScreen(padding, now) { plugin ->
+                        when (plugin) {
+                            Plugin.NOTES -> tab = Tab.NOTES
+                            Plugin.FINANCE -> { financeDraft = null; showFinance = true }
+                            Plugin.MEDS -> showMeds = true
+                            Plugin.RELATIONS -> showRelations = true
+                            Plugin.SCREEN -> showScreen = true
+                            Plugin.GROUPS -> showGroups = true
+                            Plugin.GAME -> tab = Tab.PROFILE
+                        }
+                    }
                     Tab.STATS -> StatsScreen(items, now, padding)
-                    Tab.PROFILE -> ProfileScreen(padding, settingsAlert, onSettings = { tab = Tab.SETTINGS }, onHelp = { showHelp = true }) { mission ->
+                    Tab.PROFILE -> ProfileScreen(padding, settingsAlert, onSettings = { tab = Tab.SETTINGS }, onHelp = { showHelp = true }, onStats = { tab = Tab.STATS }) { mission ->
                         // each mission takes you to where it is done
                         when (mission) {
                             "first_reminder" -> { tab = Tab.HOME; editor = EditorRequest(null, null) }
@@ -456,6 +480,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                         "voice" to t("هر کاری یادت اومد، فقط بگو 🎙️", "Remember something? Just say it 🎙️"),
                         "good" to t("داری خوب پیش می‌ری! ✨", "You're doing great! ✨")))
                 Tab.CALENDAR -> YadimoTalk.inApp(context, "calendar", t("برنامهٔ روزهات اینجاست 📅", "Your days at a glance 📅"))
+                Tab.TOOLS -> YadimoTalk.inApp(context, "tools", t("همهٔ ابزارهات اینجاست 🧰", "All your tools are here 🧰"))
                 Tab.NOTES -> YadimoTalk.inApp(context, "notes", t("یه یادداشت تازه بنویسیم؟ ✍️", "Shall we write a note? ✍️"))
                 Tab.STATS -> YadimoTalk.inApp(context, "stats", t("ببین چقدر خوب پیش رفتی! ⭐", "Look how well you did! ⭐"))
                 Tab.PROFILE -> YadimoTalk.inApp(context, "profile", Game.state?.let { g -> g.levelEnd?.let { end -> t("${n(end - g.xp)} امتیاز دیگه تا سطح ${n(g.level + 1)}! 🚀", "${end - g.xp} points to level ${g.level + 1}! 🚀") } }

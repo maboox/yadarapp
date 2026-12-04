@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.MilitaryTech
@@ -48,7 +49,7 @@ import kotlinx.coroutines.withContext
  * [onMission] takes the missions that are done elsewhere in the app; [settingsAlert] puts a dot on the gear.
  */
 @Composable
-fun ProfileScreen(padding: PaddingValues, settingsAlert: Boolean, onSettings: () -> Unit, onHelp: () -> Unit, onMission: (String) -> Unit) {
+fun ProfileScreen(padding: PaddingValues, settingsAlert: Boolean, onSettings: () -> Unit, onHelp: () -> Unit, onStats: () -> Unit = {}, onMission: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Game.sync(context) } }
@@ -71,6 +72,25 @@ fun ProfileScreen(padding: PaddingValues, settingsAlert: Boolean, onSettings: ()
             }
         }
         item { LevelHeader(s, onName = { editName = true }, onUsername = { editUsername = true }) }
+        // the rest of "Me": statistics, settings and the guide, one tap each
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                @Composable
+                fun tile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, alert: Boolean, onClick: () -> Unit) {
+                    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 1.dp,
+                        modifier = Modifier.weight(1f)) {
+                        Column(Modifier.padding(vertical = 14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            BadgedBox(badge = { if (alert) Badge() }) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) }
+                            Spacer(Modifier.height(6.dp))
+                            Text(label, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+                tile(Icons.Rounded.Insights, t("آمار", "Stats"), false, onStats)
+                tile(Icons.Rounded.Settings, t("تنظیمات", "Settings"), settingsAlert, onSettings)
+                tile(Icons.Rounded.Lightbulb, t("راهنما", "Guide"), false, onHelp)
+            }
+        }
         // Yadimo, its home and its settings in one card
         if (game) item { YadimoSettingsCard(openYadimo) { RoomSection() } }
         if (s != null) item {
