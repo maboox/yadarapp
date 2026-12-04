@@ -400,7 +400,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                     NavigationBarItem(selected = tab == Tab.CALENDAR, onClick = { tab = Tab.CALENDAR },
                         icon = { Icon(Icons.Rounded.CalendarMonth, null) }, label = { Text(t("تقویم", "Calendar")) })
                     // the assistant, always in the middle
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).height(72.dp), contentAlignment = Alignment.Center) {
                         Surface(onClick = { startVoice() }, shape = CircleShape, shadowElevation = 6.dp,
                             color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(60.dp).offset(y = (-6).dp)) {
                             Box(contentAlignment = Alignment.Center) {
