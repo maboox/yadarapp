@@ -29,6 +29,10 @@ object Meds {
         private set
 
     private const val CHANNEL = "yadar_meds_v1"
+    /** The ringing channel: alarm sound, insistent, full screen. */
+    private const val CHANNEL_RING = "yadar_meds_ring_v1"
+    /** One notification for every dose that waits now, so medicines of the same time come together. */
+    const val ALERT_ID = 72_000_001
     private const val ACTION_ALARM = "com.yadavard.app.meds.ALARM"
     const val ACTION_TAKE = "com.yadavard.app.meds.TAKE"
     const val ACTION_SNOOZE = "com.yadavard.app.meds.SNOOZE"
@@ -36,6 +40,8 @@ object Meds {
     const val ACTION_REFILL = "com.yadavard.app.meds.REFILL"
     const val EXTRA_MED = "med"
     const val EXTRA_AT = "at"
+    const val EXTRA_MEDS = "meds"
+    const val EXTRA_ATS = "ats"
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("meds", Context.MODE_PRIVATE)
     private fun store(context: Context) = Repo.store(context)
@@ -57,6 +63,9 @@ object Meds {
     fun setMissAfterMin(context: Context, m: Int) { prefs(context).edit().putInt("miss_after", m).apply() }
     fun snoozeMin(context: Context) = prefs(context).getInt("snooze", 10)
     fun setSnoozeMin(context: Context, m: Int) { prefs(context).edit().putInt("snooze", m).apply() }
+    /** "RING": rings like an alarm with a full-screen medicine page; "NOTIFY": a notification with a sound. */
+    fun alertMode(context: Context) = prefs(context).getString("alert", "RING") ?: "RING"
+    fun setAlertMode(context: Context, mode: String) { prefs(context).edit().putString("alert", mode).apply() }
     /** The default "warn me this many days before it runs out" for a new medicine. */
     fun defaultLowDays(context: Context) = prefs(context).getInt("low_days", 5)
     fun setDefaultLowDays(context: Context, d: Int) { prefs(context).edit().putInt("low_days", d).apply() }
@@ -74,14 +83,7 @@ object Meds {
     }
 
     fun save(context: Context, m: Med): Med = store(context).saveMed(m).also { changed(context) }
-    fun delete(context: Context, m: Med) { store(context).deleteMed(m.id); cancelNotifications(context, m); changed(context) }
-
-    /** Adds medicines found in a spoken or typed description. */
-    fun addMany(context: Context, list: List<Med>): Int {
-        list.forEach { store(context).saveMed(it) }
-        if (list.isNotEmpty()) changed(context)
-        return list.size
-    }
+    fun delete(context: Context, m: Med) { store(context).deleteMed(m.id); changed(context); refreshAlert(context) }
 
     // ---------------- taking, skipping, undoing ----------------
 
@@ -91,8 +93,8 @@ object Meds {
         val log = store(context).addMedLog(MedLog(medId = med.id, medUid = med.uid, scheduledAt = scheduledAt, at = now, dose = dose, status = status))
         store(context).saveMed((store(context).medById(med.id) ?: med).let { it.copy(stock = (it.stock - dose).coerceAtLeast(0.0)) })
         clearSnooze(context, med.id, scheduledAt)
-        cancelNotification(context, med.id, scheduledAt)
         changed(context)
+        refreshAlert(context)
         checkLow(context)
         return log
     }
@@ -104,8 +106,8 @@ object Meds {
     fun skip(context: Context, med: Med, scheduledAt: Long, dose: Double, now: Long = System.currentTimeMillis()): MedLog {
         val log = store(context).addMedLog(MedLog(medId = med.id, medUid = med.uid, scheduledAt = scheduledAt, at = now, dose = dose, status = "SKIPPED"))
         clearSnooze(context, med.id, scheduledAt)
-        cancelNotification(context, med.id, scheduledAt)
         changed(context)
+        refreshAlert(context)
         return log
     }
 
@@ -162,7 +164,8 @@ object Meds {
         val s = snoozes(context)
         s.put(key(med.id, scheduledAt), System.currentTimeMillis() + minutes * 60_000L)
         prefs(context).edit().putString("snoozes", s.toString()).apply()
-        cancelNotification(context, med.id, scheduledAt)
+        tick++
+        refreshAlert(context)
         schedule(context)
     }
 
@@ -188,6 +191,8 @@ object Meds {
         MedLogic.nextDose(meds, logs, now, zone())?.let { candidates += it.at }
         val s = snoozes(app)
         s.keys().forEach { k -> val t = s.optLong(k); if (t > now) candidates += t }
+        val g = nags(app)
+        g.keys().forEach { k -> val t = g.optLong(k); if (t > now) candidates += t }
         // a daily look at the stock even when nothing else is planned
         candidates += LocalDate.now(zone()).plusDays(1).atTime(9, 0).atZone(zone()).toInstant().toEpochMilli()
         val at = (candidates.minOrNull() ?: return).coerceAtLeast(now + 1_000)
@@ -202,21 +207,26 @@ object Meds {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, if (fa(context)) "دارو" else "Medicine", NotificationManager.IMPORTANCE_HIGH).apply {
             description = if (fa(context)) "وقت خوردن دارو و کم‌موجودی" else "Time to take a medicine and low stock"
         })
-    }
-
-    private fun nid(medId: Long, at: Long) = (kotlin.math.abs((medId * 31 + at / 60_000L).hashCode()) % 400_000) + 72_000_000
-
-    private fun cancelNotification(context: Context, medId: Long, at: Long) {
-        context.getSystemService(NotificationManager::class.java).cancel(nid(medId, at))
-    }
-
-    private fun cancelNotifications(context: Context, med: Med) {
-        slotsToday(context).filter { it.dose.med.id == med.id }.forEach { cancelNotification(context, med.id, it.dose.at) }
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_RING, if (fa(context)) "زنگ دارو" else "Medicine alarm", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = if (fa(context)) "زنگ و صفحهٔ کامل وقت دارو" else "Ringing full-screen alert for medicine"
+            setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE),
+                android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            enableVibration(true); vibrationPattern = longArrayOf(0, 600, 400, 600, 400, 600)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        })
     }
 
     private fun action(context: Context, action: String, med: Med, at: Long, code: Int): PendingIntent = PendingIntent.getBroadcast(context, code,
         Intent(context, MedActionReceiver::class.java).setAction(action).setData(Uri.parse("yadar://med/${med.id}/$at/$action"))
             .putExtra(EXTRA_MED, med.id).putExtra(EXTRA_AT, at), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /** An action on every dose of the alert at once ("Took them all", "Later"). */
+    private fun groupAction(context: Context, action: String, slots: List<MedLogic.Slot>, code: Int): PendingIntent = PendingIntent.getBroadcast(context, code,
+        Intent(context, MedActionReceiver::class.java).setAction(action).setData(Uri.parse("yadar://meds/all/$action"))
+            .putExtra(EXTRA_MEDS, slots.map { it.dose.med.id }.toLongArray()).putExtra(EXTRA_ATS, slots.map { it.dose.at }.toLongArray()),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     private fun foodText(food: String, fa: Boolean) = when (food) {
         "BEFORE" -> if (fa) "قبل از غذا" else "before a meal"; "AFTER" -> if (fa) "بعد از غذا" else "after a meal"
@@ -225,29 +235,67 @@ object Meds {
 
     fun foodLabel(food: String) = foodText(food, AppDisplay.language == AppLanguage.FA)
 
-    /** Posts the notification of one dose. */
-    private fun notifyDose(context: Context, slot: MedLogic.Slot) {
-        val fa = fa(context)
+    /** "Metformin 500 — 1 tablet • after a meal". */
+    fun doseLine(slot: MedLogic.Slot, fa: Boolean): String {
         val med = slot.dose.med
-        val numFmt = { d: Double -> MedLogic.doseText(d, med.unitText, fa) }
-        val time = Dates.formatTime(slot.dose.at, zone(), if (fa) AppLanguage.FA else AppLanguage.EN)
-        val extra = listOf(numFmt(slot.dose.dose), foodText(med.food, fa), time).filter { it.isNotBlank() }.joinToString(" • ")
-        val left = MedLogic.daysLeft(med)
-        val text = extra + if (left != null && MedLogic.isLow(med)) (if (fa) " • موجودی برای ${Dates.digits(left.toString(), AppLanguage.FA)} روز" else " • $left days left") else ""
-        val open = PendingIntent.getActivity(context, 71_403, Intent(context, MainActivity::class.java).apply {
-            this.action = WidgetCommands.MEDS
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val id = nid(med.id, slot.dose.at)
-        val n = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_reminder)
-            .setContentTitle((if (fa) "💊 وقت دارو: " else "💊 Time for ") + med.name + if (med.strength.isNotBlank()) " ${med.strength}" else "")
-            .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(open).setAutoCancel(false)
-            .addAction(0, if (fa) "خوردم" else "Taken", action(context, ACTION_TAKE, med, slot.dose.at, id))
-            .addAction(0, if (fa) "${Dates.digits(snoozeMin(context).toString(), AppLanguage.FA)} دقیقه بعد" else "In ${snoozeMin(context)} min", action(context, ACTION_SNOOZE, med, slot.dose.at, id + 1))
-            .addAction(0, if (fa) "رد کردن" else "Skip", action(context, ACTION_SKIP, med, slot.dose.at, id + 2))
-            .build()
-        Notifier.post(context, id, n)
+        val name = med.name + if (med.strength.isNotBlank()) " ${med.strength}" else ""
+        val rest = listOf(MedLogic.doseText(slot.dose.dose, med.unitText, fa), foodText(med.food, fa)).filter { it.isNotBlank() }.joinToString(" • ")
+        return "💊 $name — $rest"
+    }
+
+    /** The doses that wait now and were not put off by the user: what the medicine alert shows. */
+    fun waiting(context: Context, now: Long = System.currentTimeMillis()): List<MedLogic.Slot> {
+        val s = snoozes(context)
+        return slotsToday(context, now).filter { it.state == MedLogic.State.DUE && it.dose.at <= now && s.optLong(key(it.dose.med.id, it.dose.at)) <= now }
+            .sortedWith(compareBy({ it.dose.at }, { it.dose.med.name }))
+    }
+
+    private fun openPage(context: Context): PendingIntent = PendingIntent.getActivity(context, 71_406,
+        Intent(context, MedAlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /**
+     * One notification for all the doses that wait, so medicines of the same time come together. [loud]: this is a new
+     * alert (it rings, or sounds, by [alertMode]); otherwise the notification is only brought up to date, quietly.
+     */
+    private fun postAlert(context: Context, slots: List<MedLogic.Slot>, loud: Boolean) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (slots.isEmpty()) { nm.cancel(ALERT_ID); return }
+        ensureChannel(context)
+        val fa = fa(context)
+        val ring = loud && alertMode(context) == "RING"
+        val lines = slots.map { doseLine(it, fa) }
+        val time = Dates.formatTime(slots.first().dose.at, zone(), if (fa) AppLanguage.FA else AppLanguage.EN)
+        val title = if (slots.size == 1) (if (fa) "💊 وقت داروی ${slots[0].dose.med.name}" else "💊 Time for ${slots[0].dose.med.name}")
+            else (if (fa) "💊 وقت داروهات (${Dates.digits(slots.size.toString(), AppLanguage.FA)} دارو)" else "💊 Time for your medicines (${slots.size})")
+        val style = NotificationCompat.InboxStyle().setBigContentTitle(title).setSummaryText(time)
+        lines.forEach { style.addLine(it) }
+        val single = slots.singleOrNull()
+        val b = NotificationCompat.Builder(context, if (ring) CHANNEL_RING else CHANNEL).setSmallIcon(R.drawable.ic_stat_reminder)
+            .setContentTitle(title).setContentText(if (single != null) lines[0] else lines.joinToString("، ") { it.removePrefix("💊 ").substringBefore(" — ") })
+            .setStyle(style).setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(if (ring) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
+            .setColor(0xFF12A594.toInt()).setColorized(ring).setContentIntent(openPage(context)).setAutoCancel(false).setOnlyAlertOnce(!loud)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        if (!loud) b.setSilent(true)
+        if (ring) b.setFullScreenIntent(openPage(context), true)
+        if (single != null) b.addAction(0, if (fa) "خوردم ✓" else "Taken ✓", action(context, ACTION_TAKE, single.dose.med, single.dose.at, 71_410))
+        else b.addAction(0, if (fa) "همه رو خوردم ✓" else "Took them all ✓", groupAction(context, ACTION_TAKE, slots, 71_410))
+        b.addAction(0, if (fa) "${Dates.digits(snoozeMin(context).toString(), AppLanguage.FA)} دقیقه بعد" else "In ${snoozeMin(context)} min", groupAction(context, ACTION_SNOOZE, slots, 71_411))
+        if (single != null) b.addAction(0, if (fa) "رد کردن" else "Skip", action(context, ACTION_SKIP, single.dose.med, single.dose.at, 71_412))
+        else b.addAction(0, if (fa) "تک‌تک…" else "One by one…", openPage(context))
+        val n = b.build()
+        if (ring) n.flags = n.flags or android.app.Notification.FLAG_INSISTENT
+        Notifier.post(context, ALERT_ID, n)
+    }
+
+    /** Brings the alert up to date quietly (it stops ringing): after a dose was taken, skipped or put off. */
+    fun refreshAlert(context: Context) {
+        val app = context.applicationContext
+        if (!enabled(app)) { app.getSystemService(NotificationManager::class.java).cancel(ALERT_ID); return }
+        val nm = app.getSystemService(NotificationManager::class.java)
+        // only touch it when it is showing; otherwise a quiet one would appear before its time
+        if (nm.activeNotifications.none { it.id == ALERT_ID }) return
+        postAlert(app, waiting(app), loud = false)
     }
 
     // ---------------- running low ----------------
@@ -283,9 +331,10 @@ object Meds {
 
     // ---------------- the alarm fires ----------------
 
-    private val notified = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun alerted(context: Context): JSONObject = runCatching { JSONObject(prefs(context).getString("alerted", "{}")!!) }.getOrDefault(JSONObject())
+    private fun nags(context: Context): JSONObject = runCatching { JSONObject(prefs(context).getString("nags", "{}")!!) }.getOrDefault(JSONObject())
 
-    /** Posts the notification of every dose that is due now (and again, for snoozed ones), then sets the next alarm. */
+    /** Alerts (once, together) for every dose that is due now (and again for put-off or repeating ones), then sets the next alarm. */
     fun fire(context: Context) {
         val app = context.applicationContext
         try {
@@ -296,25 +345,43 @@ object Meds {
             val s = snoozes(app)
             // snoozes of doses long gone are forgotten
             s.keys().asSequence().toList().forEach { k -> if (s.optLong(k) < now - 2 * 86_400_000L) s.remove(k) }
-            val due = slotsToday(app, now).filter { it.state == MedLogic.State.DUE }
-            due.forEach { slot ->
+            val alerted = alerted(app)
+            alerted.keys().asSequence().toList().forEach { k -> if (alerted.optLong(k) < now - 2 * 86_400_000L) alerted.remove(k) }
+            val g = nags(app)
+            g.keys().asSequence().toList().forEach { k -> if (g.optLong(k) < now - 2 * 86_400_000L) g.remove(k) }
+            var loud = false
+            waiting(app, now).forEach { slot ->
                 val k = key(slot.dose.med.id, slot.dose.at)
                 val snoozedUntil = s.optLong(k)
-                if (snoozedUntil > now) return@forEach
-                val first = notified.putIfAbsent(k, now) == null
-                // a snooze that ended, or the first time, or a repeat the medicine asks for
+                val first = !alerted.has(k)
+                // a repeat the medicine asks for, while nobody answers
                 val nag = slot.dose.med.nagMin
-                val repeat = nag > 0 && now - (notified[k] ?: now) >= nag * 60_000L - 30_000L
+                val repeat = nag > 0 && g.optLong(k) in 1..now
                 if (first || snoozedUntil in 1..now || repeat) {
-                    notifyDose(app, slot)
-                    notified[k] = now
-                    if (nag > 0) { s.put(k, now + nag * 60_000L); prefs(app).edit().putString("snoozes", s.toString()).apply() }
-                    else if (snoozedUntil in 1..now) { s.remove(k); prefs(app).edit().putString("snoozes", s.toString()).apply() }
+                    loud = true
+                    alerted.put(k, now)
+                    if (nag > 0) g.put(k, now + nag * 60_000L)
+                    if (snoozedUntil in 1..now) s.remove(k)
                 }
             }
+            prefs(app).edit().putString("snoozes", s.toString()).putString("alerted", alerted.toString()).putString("nags", g.toString()).apply()
+            if (loud) postAlert(app, waiting(app, now), loud = true) else refreshAlert(app)
             checkLow(app)
             tick++
         } finally { schedule(app) }
+    }
+
+    /** "Taken", "Later", "Skip" or "Refilled" on one dose, from a notification or the medicine page. */
+    fun act(context: Context, action: String?, medId: Long, at: Long) {
+        val med = store(context).medById(medId) ?: return
+        val minute = Instant.ofEpochMilli(at).atZone(zone()).let { it.hour * 60 + it.minute }
+        val dose = med.times.firstOrNull { it.minute == minute }?.dose ?: med.times.firstOrNull()?.dose ?: 1.0
+        when (action) {
+            ACTION_TAKE -> take(context, med, at, dose)
+            ACTION_SNOOZE -> snooze(context, med, at)
+            ACTION_SKIP -> skip(context, med, at, dose)
+            ACTION_REFILL -> { refill(context, med, med.packSize); context.getSystemService(NotificationManager::class.java).cancel(72_500_000 + (med.id % 1000).toInt()) }
+        }
     }
 
     // ---------------- backup and cloud ----------------
@@ -391,17 +458,13 @@ class MedActionReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             try {
-                val id = intent.getLongExtra(Meds.EXTRA_MED, 0)
-                val at = intent.getLongExtra(Meds.EXTRA_AT, 0)
-                val med = Repo.store(context).medById(id) ?: return@Thread
-                val minute = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).let { it.hour * 60 + it.minute }
-                val dose = med.times.firstOrNull { it.minute == minute }?.dose ?: med.times.firstOrNull()?.dose ?: 1.0
-                when (intent.action) {
-                    Meds.ACTION_TAKE -> Meds.take(context, med, at, dose)
-                    Meds.ACTION_SNOOZE -> Meds.snooze(context, med, at)
-                    Meds.ACTION_SKIP -> Meds.skip(context, med, at, dose)
-                    Meds.ACTION_REFILL -> { Meds.refill(context, med, med.packSize); context.getSystemService(NotificationManager::class.java).cancel(72_500_000 + (med.id % 1000).toInt()) }
+                val ids = intent.getLongArrayExtra(Meds.EXTRA_MEDS)
+                val ats = intent.getLongArrayExtra(Meds.EXTRA_ATS)
+                if (ids != null && ats != null) {
+                    ids.zip(ats.toList()).forEach { (id, at) -> Meds.act(context, intent.action, id, at) }
+                    return@Thread
                 }
+                Meds.act(context, intent.action, intent.getLongExtra(Meds.EXTRA_MED, 0), intent.getLongExtra(Meds.EXTRA_AT, 0))
             } finally { pending.finish() }
         }.start()
     }

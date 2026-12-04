@@ -38,7 +38,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-private fun formEmoji(form: String) = when (form) {
+internal fun formEmoji(form: String) = when (form) {
     "SYRUP" -> "🧴"; "INJECTION" -> "💉"; "DROPS" -> "💧"; "INHALER" -> "🌬️"; "CREAM" -> "🧴"; "OTHER" -> "➕"; else -> "💊"
 }
 
@@ -93,8 +93,7 @@ fun MedsScreen(onClose: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<Med?>(null) }
     var actionsFor by remember { mutableStateOf<MedLogic.Slot?>(null) }
-    var showAdd by remember { mutableStateOf(false) }
-    var showVoice by remember { mutableStateOf(false) }
+    val newMed = { Med(name = "", startDay = LocalDate.now().toEpochDay(), lowDays = Meds.defaultLowDays(context)) }
 
     fun undoable(message: String, log: MedLog) {
         scope.launch {
@@ -111,7 +110,7 @@ fun MedsScreen(onClose: () -> Unit) {
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
             },
             floatingActionButton = {
-                ExtendedFloatingActionButton(onClick = { showAdd = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text(t("داروی تازه", "New medicine")) },
+                ExtendedFloatingActionButton(onClick = { editing = newMed() }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text(t("داروی تازه", "New medicine")) },
                     containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
@@ -121,7 +120,7 @@ fun MedsScreen(onClose: () -> Unit) {
                     }
                 }
                 when (tab) {
-                    0 -> MedsToday(meds, slots, onOpen = { actionsFor = it }, onEdit = { editing = it }, onAdd = { showAdd = true },
+                    0 -> MedsToday(meds, slots, onOpen = { actionsFor = it }, onEdit = { editing = it }, onAdd = { editing = newMed() },
                         onTake = { s -> undoable(t("خوردی: ${s.dose.med.name}", "Taken: ${s.dose.med.name}"), Meds.take(context, s.dose.med, s.dose.at, s.dose.dose)) },
                         onSkip = { s -> undoable(t("رد شد: ${s.dose.med.name}", "Skipped: ${s.dose.med.name}"), Meds.skip(context, s.dose.med, s.dose.at, s.dose.dose)) },
                         onSnooze = { s -> Meds.snooze(context, s.dose.med, s.dose.at) },
@@ -143,18 +142,6 @@ fun MedsScreen(onClose: () -> Unit) {
     }
     editing?.let { m -> MedEditDialog(m, onDismiss = { editing = null }, onSave = { saved -> editing = null; Meds.save(context, saved) },
         onDelete = { editing = null; Meds.delete(context, m) }) }
-    if (showAdd) AlertDialog(onDismissRequest = { showAdd = false }, title = { Text(t("داروی تازه", "New medicine")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { showAdd = false; showVoice = true }, Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Mic, null); Spacer(Modifier.width(8.dp)); Text(t("با صدا یا نوشتن، چند دارو یک‌جا", "By voice or text, many at once"))
-                }
-                FilledTonalButton(onClick = { showAdd = false; editing = Med(name = "", startDay = LocalDate.now().toEpochDay(), lowDays = Meds.defaultLowDays(context)) }, Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Edit, null); Spacer(Modifier.width(8.dp)); Text(t("دستی، با همهٔ جزئیات", "By hand, with every detail"))
-                }
-            }
-        }, confirmButton = {}, dismissButton = { TextButton(onClick = { showAdd = false }) { Text(t("بستن", "Close")) } })
-    if (showVoice) MedsVoiceDialog(onDismiss = { showVoice = false })
 }
 
 // ---------------- today ----------------
@@ -561,89 +548,6 @@ private fun MedEditDialog(med: Med, onDismiss: () -> Unit, onSave: (Med) -> Unit
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(t("انصراف", "Cancel")) } })
 }
 
-/** Many medicines at once: speak or type ("metformin 500 morning and night after meals, 60 tablets"), check, add. */
-@Composable
-private fun MedsVoiceDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
-    var recording by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Errors.Info?>(null) }
-    var drafts by remember { mutableStateOf<List<OpenRouter.MedDraft>?>(null) }
-    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) recording = true }
-    if (recording) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            VoiceCapture(onCancel = { recording = false }, onSend = { file ->
-                recording = false; busy = true; error = null
-                scope.launch {
-                    runCatching { OpenRouter(context).transcribe(file) }.onSuccess { text = (text + " " + it).trim() }
-                        .onFailure { error = Errors.explain(it) }
-                    busy = false
-                }
-            }, modifier = Modifier.navigationBarsPadding().padding(bottom = 32.dp))
-        }
-        return
-    }
-    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(t("چند دارو یک‌جا", "Many medicines at once")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val d = drafts
-                if (d == null) {
-                    Text(t("اسم دارو، چند بار در روز، هر بار چقدر، قبل یا بعد غذا و چند تا داری را بگو یا بنویس. مثلاً: «متفورمین ۵۰۰ صبح و شب بعد غذا، ۶۰ تا دارم. قرص فشار یک عدد هر صبح. آنتی‌بیوتیک سه بار در روز تا ۷ روز».",
-                        "Say or type the name, how many times a day, how much each time, with or without food and how many you have. E.g. “Metformin 500 morning and night after meals, I have 60.”"),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(text, { text = it.take(3000) }, Modifier.fillMaxWidth().heightIn(min = 120.dp), shape = RoundedCornerShape(14.dp), enabled = !busy)
-                    Button(onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) recording = true
-                        else mic.launch(Manifest.permission.RECORD_AUDIO)
-                    }, enabled = !busy) { Icon(Icons.Rounded.Mic, null); Spacer(Modifier.width(6.dp)); Text(t("گفتن با صدا", "Speak")) }
-                    if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    error?.let { ErrorBlock(it) }
-                } else {
-                    Text(t("این‌ها را فهمیدم؛ بعد از افزودن می‌توانی هر کدام را ویرایش کنی (موجودی را هم همان‌جا بنویس).", "This is what I understood; edit each one after adding (and set the stock there)."), style = MaterialTheme.typography.bodySmall)
-                    d.forEach { m ->
-                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(10.dp)) {
-                                Text(formEmoji(m.form) + " " + m.name + if (m.strength.isNotBlank()) " ${m.strength}" else "", fontWeight = FontWeight.Bold)
-                                val rateText = if (m.everyDays > 1) " • " + t("هر ${n(m.everyDays)} روز", "every ${m.everyDays} days") else ""
-                                val foodText = if (m.food != "ANY") " • " + foodLabelOf(m.food) else ""
-                                Text(if (m.asNeeded) t("در صورت نیاز", "as needed")
-                                    else m.times.joinToString("  ") { timeText(it) } + " • " + amount(m.dose) + " " + m.unit.ifBlank { MedLogic.defaultUnit(m.form) } + rateText + foodText,
-                                    style = MaterialTheme.typography.bodySmall)
-                                if (m.stock != null || m.courseDays != null) Text(listOfNotNull(m.stock?.let { t("موجودی ${amount(it)}", "stock ${amount(it)}") },
-                                    m.courseDays?.let { t("${n(it)} روز", "$it days") }).joinToString(" • "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            val d = drafts
-            if (d == null) TextButton(enabled = text.isNotBlank() && !busy, onClick = {
-                busy = true; error = null
-                scope.launch {
-                    runCatching { OpenRouter(context).extractMeds(text) }
-                        .onSuccess { r -> if (r.isEmpty()) error = Errors.Info(t("دارویی پیدا نشد.", "No medicines found."), "") else drafts = r }
-                        .onFailure { error = Errors.explain(it) }
-                    busy = false
-                }
-            }) { Text(t("بفهم", "Understand")) }
-            else TextButton(onClick = {
-                val today = LocalDate.now().toEpochDay()
-                val list = d.map { m ->
-                    Med(name = m.name, form = m.form, strength = m.strength, unit = m.unit, times = m.times.map { MedTime(it, m.dose) },
-                        schedule = if (m.asNeeded) "AS_NEEDED" else if (m.weekdays != 0) "WEEKDAYS" else "EVERY_N", everyN = m.everyDays, weekdays = m.weekdays,
-                        startDay = today, endDay = m.courseDays?.let { today + it - 1 } ?: 0, stock = m.stock ?: 0.0, lowDays = Meds.defaultLowDays(context),
-                        food = m.food, note = m.note)
-                }
-                Meds.addMany(context, list); onDismiss()
-            }) { Text(t("افزودن ${n(d.size)} دارو", "Add ${d.size}")) }
-        },
-        dismissButton = { TextButton(onClick = { if (drafts != null) drafts = null else onDismiss() }) { Text(if (drafts != null) t("برگشت", "Back") else t("بستن", "Close")) } })
-}
-
 // ---------------- the settings card ----------------
 
 @Composable
@@ -653,6 +557,7 @@ fun MedsPluginCard() {
     var onTime by remember { mutableIntStateOf(Meds.onTimeMin(context)) }
     var missAfter by remember { mutableIntStateOf(Meds.missAfterMin(context)) }
     var snooze by remember { mutableIntStateOf(Meds.snoozeMin(context)) }
+    var alert by remember { mutableStateOf(Meds.alertMode(context)) }
     var lowDays by remember { mutableIntStateOf(Meds.defaultLowDays(context)) }
     SettingsCard(t("دارو و سلامت", "Medicine"), Icons.Rounded.Medication,
         summary = t("وقت‌های دارو، مقدار هر بار، موجودی و هشدار تمام شدن", "Times, doses, stock and a warning before it runs out"), collapsible = true, startExpanded = on) {
@@ -660,8 +565,8 @@ fun MedsPluginCard() {
             Text(t("دارو و سلامت روشن باشد", "Turn on medicine"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(on, { Plugins.setEnabled(context, Plugin.MEDS, it) })
         }
-        Text(t("داروهایت را با ساعت‌ها، مقدار هر بار، هر چند وقت یک بار، قبل یا بعد از غذا و تعداد موجودی تعریف کن. سر هر وقت یک اعلان می‌آید با «خوردم»، «بعداً» و «رد کردن»؛ با هر «خوردم» به اندازهٔ همان نوبت از موجودی کم می‌شود و وقتی موجودی رو به اتمام باشد خبر می‌دهم. با دکمهٔ 💊 بالای صفحهٔ خانه باز می‌شود. اطلاعات فقط روی گوشی می‌ماند (و با همگام‌سازی ابری رمزشده) و به گروه‌ها نمی‌رود.\n\nاین برنامه جای پزشک و دستور او نیست؛ فقط یادآور است.",
-            "Define your medicines with times, dose, how often, with or without food and the stock. At each time a notification comes with Taken, Later and Skip; every Taken takes that dose off the stock and I warn you before it runs out. Open it with the 💊 button on Home. Data stays on the phone (encrypted if cloud sync is on) and never goes to groups.\n\nThis is a reminder, not medical advice."),
+        Text(t("داروهایت را با ساعت‌ها، مقدار هر بار، هر چند وقت یک بار، قبل یا بعد از غذا و تعداد موجودی تعریف کن. سر هر وقت زنگ دارو می‌زند (یا اگر بخواهی فقط اعلان می‌آید) و داروهای هم‌ساعت با هم یک‌جا نشان داده می‌شوند، با «خوردم»، «بعداً» و «رد کردن»؛ با هر «خوردم» به اندازهٔ همان نوبت از موجودی کم می‌شود و وقتی موجودی رو به اتمام باشد خبر می‌دهم. با دکمهٔ 💊 بالای صفحهٔ خانه باز می‌شود. اطلاعات فقط روی گوشی می‌ماند (و با همگام‌سازی ابری رمزشده) و به گروه‌ها نمی‌رود.\n\nاین برنامه جای پزشک و دستور او نیست؛ فقط یادآور است.",
+            "Define your medicines with times, dose, how often, with or without food and the stock. At each time it rings (or just notifies, if you prefer), medicines of the same time together, with Taken, Later and Skip; every Taken takes that dose off the stock and I warn you before it runs out. Open it with the 💊 button on Home. Data stays on the phone (encrypted if cloud sync is on) and never goes to groups.\n\nThis is a reminder, not medical advice."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (on) {
             HorizontalDivider()
@@ -669,6 +574,12 @@ fun MedsPluginCard() {
             ChoiceChips(listOf(30, 60, 120), onTime, { t("${n(it)} دقیقه", "$it min") }, { onTime = it; Meds.setOnTimeMin(context, it) })
             Text(t("اگر ثبت نکردم، بعد از چند ساعت «جا افتاده» حساب شود", "Count as missed after"), style = MaterialTheme.typography.labelLarge)
             ChoiceChips(listOf(120, 240, 480), missAfter, { t("${n(it / 60)} ساعت", "${it / 60} h") }, { missAfter = it; Meds.setMissAfterMin(context, it) })
+            Text(t("یادآوری دارو چطور بیاید", "How medicine reminders come"), style = MaterialTheme.typography.labelLarge)
+            ChoiceChips(listOf("RING", "NOTIFY"), alert, { if (it == "RING") t("زنگ‌دار، صفحهٔ کامل", "Rings, full screen") else t("اعلان با صدا", "Notification") },
+                { alert = it; Meds.setAlertMode(context, it) })
+            if (alert == "RING" && !Notifier.canFullScreen(context)) Text(t("برای اینکه صفحهٔ دارو روی قفل گوشی هم بیاید، اجازهٔ «اعلان تمام‌صفحه» را در تنظیمات برنامه بده.",
+                "To show the medicine page over the lock screen, allow full-screen notifications for the app."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             Text(t("«بعداً» چند دقیقه", "“Later” means"), style = MaterialTheme.typography.labelLarge)
             ChoiceChips(listOf(5, 10, 15, 30), snooze, { t("${n(it)} دقیقه", "$it min") }, { snooze = it; Meds.setSnoozeMin(context, it) })
             Text(t("برای داروی تازه، چند روز قبل از تمام شدن خبر بدهم", "For a new medicine, warn me this many days before it runs out"), style = MaterialTheme.typography.labelLarge)

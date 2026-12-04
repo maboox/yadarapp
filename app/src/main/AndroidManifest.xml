@@ -108,6 +108,9 @@
         <service android:name=".ScreenTimeService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keeps the app limits the user set (screen time)" />
         </service>
+        <activity android:name=".MedAlarmActivity" android:exported="false" android:theme="@style/Theme.Yadar.Alarm"
+            android:showWhenLocked="true" android:turnScreenOn="true" android:excludeFromRecents="true"
+            android:launchMode="singleInstance" android:taskAffinity="${applicationId}.meds" />
         <activity android:name=".LimitActivity" android:exported="false" android:theme="@style/Theme.Yadar.Alarm"
             android:excludeFromRecents="true" android:launchMode="singleTask" android:taskAffinity="${applicationId}.limit" />
         <receiver android:name=".MedActionReceiver" android:exported="false" />
