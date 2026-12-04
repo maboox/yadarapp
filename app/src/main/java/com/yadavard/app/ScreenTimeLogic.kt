@@ -69,9 +69,59 @@ object ScreenTimeLogic {
         }
     }
 
-    /** Something better to do, for the nudge and the full screen. */
-    val suggestionsFa = listOf("یکم کتاب بخون 📖", "به یکی از خانواده زنگ بزن ☎️", "چند دقیقه قدم بزن 🚶", "یه لیوان آب بخور 💧",
-        "چشم‌هات رو چند دقیقه استراحت بده 👀", "چند تا نفس عمیق بکش 🌿", "یه کار کوچیک از فهرستت رو انجام بده ✅", "با یکی از دوستات حرف بزن 💬")
-    val suggestionsEn = listOf("Read a little 📖", "Call someone in your family ☎️", "Take a short walk 🚶", "Have a glass of water 💧",
-        "Rest your eyes for a few minutes 👀", "Take a few deep breaths 🌿", "Do one small thing from your list ✅", "Talk to a friend 💬")
+    /*
+     * What Yadimo says. Kind and varied: no blame, no "instead of this, do that"; {app} is the app's name and {min}
+     * the minutes left. [pick] goes through a whole list before any line comes back.
+     */
+    val warnFa = listOf(
+        "{min} دقیقه از وقتِ {app} مانده ⏳",
+        "یه خبر کوچیک: {min} دقیقهٔ دیگه وقتِ {app} تمومه 🙂",
+        "گفتم بدونی؛ {app} هنوز {min} دقیقه وقت داره 🌱",
+        "تا {min} دقیقهٔ دیگه به سقفی که برای {app} گذاشتی می‌رسی ⏳",
+        "حواسم هست: {min} دقیقه از {app} باقی مونده ✨")
+    val warnEn = listOf(
+        "{min} minutes left on {app} ⏳",
+        "Just so you know: {app} has {min} minutes left 🙂",
+        "{min} more minutes on {app} today 🌱",
+        "You'll reach the limit you set for {app} in {min} minutes ⏳",
+        "Heads-up: {min} minutes of {app} left ✨")
+    val overFa = listOf(
+        "وقتی که برای {app} گذاشته بودی امروز تموم شد 🌙",
+        "یه یادآوری دوستانه: قرارِ امروزت با {app} تموم شد ✨",
+        "سقفِ امروزِ {app} پر شد؛ من فقط خبر دادم، تصمیم با خودته 💛",
+        "به اندازه‌ای که خودت برای {app} گذاشتی رسیدی 🙂",
+        "زمانِ امروزِ {app} تموم شده؛ فردا دوباره وقت داری 🌤",
+        "قرارت با {app} برای امروز کامل شد 🌿")
+    val overEn = listOf(
+        "The time you set for {app} today is done 🌙",
+        "A friendly reminder: today's time on {app} is over ✨",
+        "You've reached today's limit for {app}; just letting you know, it's your call 💛",
+        "That's the amount you planned for {app} today 🙂",
+        "Today's time on {app} is used up; tomorrow brings a fresh one 🌤",
+        "Your plan for {app} today is complete 🌿")
+    /** Small kind things to add after a message; none of them says "instead". */
+    val tipsFa = listOf(
+        "یه لیوان آب هم می‌چسبه 💧", "چشم‌ها هم یه کم استراحت دوست دارن 👀", "چند تا نفس عمیق حال آدم رو خوب می‌کنه 🌿",
+        "یه کش‌وقوس کوچیک به بدنت بده 🙆", "شاید وقتِ یه چای یا قهوه باشه ☕", "چند دقیقه قدم زدن هم حال می‌ده 🚶",
+        "یه آهنگ دوست‌داشتنی گوش بده 🎵", "یه نگاه به پنجره و آسمون بنداز ☁️", "چند صفحه کتاب هم گزینهٔ خوبیه 📖")
+    val tipsEn = listOf(
+        "A glass of water might feel nice 💧", "Your eyes would enjoy a short rest 👀", "A few deep breaths can feel good 🌿",
+        "Maybe a little stretch 🙆", "Could be time for a tea or coffee ☕", "A few minutes' walk feels good too 🚶",
+        "Play a song you love 🎵", "Take a look out of the window ☁️", "A few pages of a book is nice too 📖")
+
+    /** An index into a list of [size] lines that is not in [recent]; once all were used it starts over. */
+    fun pick(size: Int, recent: List<Int>, random: Int): Int {
+        if (size <= 1) return 0
+        val used = recent.filter { it in 0 until size }.toSet()
+        val free = (0 until size).filter { it !in used }.ifEmpty { (0 until size).filter { it != recent.lastOrNull() } }
+        return free[Math.floorMod(random, free.size)]
+    }
+
+    /** The recent list after [index] was used; it is emptied when every line of the list has had its turn. */
+    fun remember(size: Int, recent: List<Int>, index: Int): List<Int> {
+        val next = recent.filter { it in 0 until size && it != index } + index
+        return if (next.size >= size) listOf(index) else next
+    }
+
+    fun fill(line: String, app: String, minutes: String = "") = line.replace("{app}", app).replace("{min}", minutes)
 }

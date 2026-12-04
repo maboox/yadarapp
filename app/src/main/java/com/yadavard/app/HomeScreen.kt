@@ -96,19 +96,12 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                         style = MaterialTheme.typography.headlineSmall)
                     Text(Dates.otherCalendars(today, AppDisplay.calendar, AppDisplay.language), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    // The streak, when there is one; a tap opens the profile.
-                    (if (Plugins.gameOn) Game.state?.takeIf { it.facts.streak > 1 } else null)?.let { g ->
-                        AssistChip(onClick = onProfile, modifier = Modifier.padding(top = 4.dp),
-                            label = { Text(t("🔥 ${n(g.facts.streak)} روز پشت سر هم", "🔥 ${g.facts.streak}-day streak")) })
-                    }
                 }
                 FilledTonalIconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                     Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, t("جست‌وجو", "Search"))
                 }
             }
         }
-        // the features that are on, as a row of doors under the greeting (with what waits in each)
-        item(key = "features") { FeatureRow(now, onFinance, onMeds, onRelations, onGroups, onScreenTime) }
         // the rest of today in the same list: medicine doses and people to get in touch with
         item(key = "extras") { TodayExtras(now, onMeds, onRelations) }
         if (searching) item(key = "search") {
@@ -134,7 +127,6 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                 }
             }
         }
-        item(key = "quick") { QuickAddCard(quickText, onQuickText, now, actions) }
         item(key = "stats") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 StatCard(t("امروز", "Today"), sections.todayCount, Icons.Rounded.Today, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
@@ -301,178 +293,5 @@ private fun StatCard(label: String, value: Int, icon: ImageVector, color: Color,
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-    }
-}
-
-@Composable
-private fun QuickAddCard(text: String, onText: (String) -> Unit, now: Long, actions: ReminderActions) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
-    val zone = ZoneId.systemDefault()
-    var busy by remember { mutableStateOf(false) }
-    val account by Account.profile.collectAsState()
-    val useAi = remember(account != null) { Prefs.useAi(context) && Ai.ready(context) }
-    // Running out of Yadimo tokens turns the card red with a top-up hint.
-    val lowTokens = account?.let { !it.unlimited && it.balance <= Account.LOW_BALANCE } == true && !AiSettings(context).personal
-    val custom = remember(Categories.all.size) { Categories.customPairs(context) }
-    // Typing must never crash the app, whatever the parser thinks of a half-written sentence.
-    val parsed = remember(text, now / 60_000, custom) {
-        if (text.isBlank() || useAi) null
-        else runCatching { QuickParser.parse(text, System.currentTimeMillis(), zone, AppDisplay.calendar, custom) }.getOrNull()
-    }
-    fun withDefaults(r: Reminder) = r.copy(alertStyle = if (r.alertStyle == AlertStyle.ALARM) AlertStyle.ALARM else Prefs.defaultAlert(context),
-        leadMinutes = if (r.leadMinutes > 0) r.leadMinutes else Prefs.defaultLead(context))
-
-    fun submit() {
-        if (text.isBlank() || busy) return
-        focus.clearFocus()
-        if (useAi) {
-            busy = true
-            scope.launch {
-                try {
-                    // The assistant handles typed requests too: create, edit, delete, questions…
-                    actions.assistant(text)
-                    onText("")
-                } catch (e: Exception) {
-                    Errors.show(e, t("درخواست انجام نشد", "The request failed"))
-                } finally { busy = false }
-            }
-            return
-        }
-        val result = runCatching { QuickParser.parse(text, System.currentTimeMillis(), zone, AppDisplay.calendar, custom) }
-            .getOrElse { QuickResult(title = text.trim(), at = null) }
-        val reminder = result.toReminder(zone, AppDisplay.calendar, System.currentTimeMillis())?.let(::withDefaults)
-        when {
-            reminder != null && result.understood && reminder.nextAt > System.currentTimeMillis() && result.title.isNotBlank() -> {
-                // Saved straight away; the snackbar offers editing.
-                actions.saveDirect(reminder)
-                onText("")
-            }
-            else -> {
-                val draft = reminder ?: withDefaults(draftOn(LocalDate.now()).copy(title = result.title, category = result.category))
-                actions.create(draft.copy(title = result.title))
-                onText("")
-            }
-        }
-    }
-
-    Surface(shape = MaterialTheme.shapes.large, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
-        Box(Modifier.background(Brush.linearGradient(if (lowTokens) listOf(Color(0xFF8E1F2F), Color(0xFFC0392B), Color(0xFFE5735A))
-            else heroColors())).shimmer(themeSpec(AppDisplay.color).adminOnly).padding(16.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.AutoAwesome, null, tint = Color(0xFFFFDC83), modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(t("یادآوری سریع", "Quick add"), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.weight(1f))
-                    // With Yadimo tokens the badge shows the balance, so people see what is left.
-                    val badge = account?.takeIf { !AiSettings(context).personal }?.let { if (it.unlimited) "AI ∞" else "AI · " + tokensLabel(it.balance) } ?: "AI"
-                    if (useAi) Text(badge, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 6.dp, vertical = 1.dp))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextField(text, onText, Modifier.weight(1f), enabled = !busy, maxLines = 3,
-                        placeholder = { Text(t("مثلاً: فردا ساعت ۹ تماس با مامان", "e.g. call mom tomorrow at 9"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = TextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-                            disabledContainerColor = Color.White, focusedTextColor = Color(0xFF1B1A26), unfocusedTextColor = Color(0xFF1B1A26),
-                            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent, cursorColor = heroColors()[1],
-                            focusedPlaceholderColor = Color(0xFF8A879C), unfocusedPlaceholderColor = Color(0xFF8A879C)),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { submit() }))
-                    Spacer(Modifier.width(8.dp))
-                    if (busy) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.5.dp)
-                    } else if (text.isBlank()) {
-                        FilledIconButton(onClick = actions.voice, modifier = Modifier.size(48.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White.copy(alpha = 0.2f), contentColor = Color.White)) {
-                            Icon(Icons.Rounded.Mic, t("گفتن با صدا", "Speak"))
-                        }
-                    } else {
-                        FilledIconButton(onClick = ::submit, modifier = Modifier.size(48.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White, contentColor = heroColors()[0])) {
-                            Icon(Icons.AutoMirrored.Rounded.Send, t("ثبت", "Add"))
-                        }
-                    }
-                }
-                if (lowTokens) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { Account.buyRequested.value = true }
-                    .background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.BatteryAlert, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(t("توکن‌هایت رو به اتمام است (${tokensLabel(account?.balance ?: 0.0)} مانده)؛ برای ادامهٔ دستیار شارژ کن.",
-                        "You're running out of tokens (${tokensLabel(account?.balance ?: 0.0)} left); top up to keep using the assistant."),
-                        color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    Text(t("شارژ", "Top up"), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                }
-                AnimatedVisibility(parsed != null && !useAi) {
-                    val p = parsed
-                    if (p != null) ParsePreview(p, zone)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ParsePreview(p: QuickResult, zone: ZoneId) {
-    val white = Color.White
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (p.at != null && p.understood) {
-            val draft = runCatching { p.toReminder(zone, AppDisplay.calendar, System.currentTimeMillis()) }.getOrNull()
-            val at = draft?.nextAt ?: p.at
-            PreviewChip(Icons.Rounded.Event, Dates.friendlyDay(Dates.localDate(at, zone), LocalDate.now(zone), AppDisplay.calendar, AppDisplay.language) +
-                " " + Dates.formatTime(at, zone, AppDisplay.language), white)
-            if (p.unit != RepeatUnit.NONE && draft != null) PreviewChip(Icons.Rounded.Repeat, repeatLabel(draft), white)
-            if (p.category != CategoryGuess.GENERAL) PreviewChip(p.category.catIcon(), p.category.catLabel(), white)
-        } else {
-            Icon(Icons.Rounded.EditCalendar, null, tint = white.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
-            Text(t("زمانی پیدا نشد؛ با ثبت، فرم کامل باز می‌شود", "No time found; the full form will open"),
-                color = white.copy(alpha = 0.85f), fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-private fun PreviewChip(icon: ImageVector, text: String, color: Color) {
-    Row(Modifier.clip(CircleShape).background(color.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(text, color = color, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-
-/** One door per feature that is on (money, medicine, relationships, groups, screen time), in the app's own icon style. */
-@Composable
-private fun FeatureRow(now: Long, onFinance: () -> Unit, onMeds: () -> Unit, onRelations: () -> Unit, onGroups: () -> Unit, onScreenTime: () -> Unit) {
-    val context = LocalContext.current
-    val finance = remember(Finance.tick) { Finance.enabled(context) }
-    val meds = rememberPluginOn(Plugin.MEDS)
-    val relations = rememberPluginOn(Plugin.RELATIONS)
-    val screen = rememberPluginOn(Plugin.SCREEN)
-    val groups by Groups.state.collectAsState()
-    val groupsOn = remember(groups.tick) { Groups.enabled(context) }
-    if (!finance && !meds && !relations && !groupsOn && !screen) return
-    val needs by produceState(0, Meds.tick, now / 60_000L, meds) { value = if (meds) withContext(Dispatchers.IO) { Meds.attention(context) } else 0 }
-    val late by produceState(0, Relations.tick, now / 3_600_000L, relations) { value = if (relations) withContext(Dispatchers.IO) { Relations.lateCount(context) } else 0 }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        @Composable
-        fun door(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, count: Int, onClick: () -> Unit) {
-            FilledTonalButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-                Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(label)
-                if (count > 0) {
-                    Spacer(Modifier.width(6.dp))
-                    Badge(containerColor = MaterialTheme.colorScheme.error) { Text(n(count)) }
-                }
-            }
-        }
-        if (finance) door(Icons.Rounded.AccountBalanceWallet, t("دخل و خرج", "Money"), 0, onFinance)
-        if (meds) door(Icons.Rounded.Medication, t("دارو", "Medicine"), needs, onMeds)
-        if (relations) door(Icons.Rounded.People, t("ارتباطات", "People"), late, onRelations)
-        if (groupsOn) door(Icons.Rounded.Groups, t("گروه‌ها", "Groups"), groups.invites.size, onGroups)
-        if (screen) door(Icons.Rounded.HourglassBottom, t("زمان صفحه", "Screen time"), 0, onScreenTime)
     }
 }

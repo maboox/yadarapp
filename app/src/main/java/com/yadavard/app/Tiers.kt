@@ -97,7 +97,7 @@ private fun poly(at: (Float, Float) -> Offset, vararg xy: Float) = Path().apply 
 }
 
 /** The tier's frame: metal hexagon (and rims, stars, crest, wings, crown), with a shine running over it. */
-private fun DrawScope.frame(t: Tier, shine: Float) {
+private fun DrawScope.frame(t: Tier, shine: Float, light: Boolean = false) {
     val u = size.minDimension / BOX
     val at = { x: Float, y: Float -> Offset((x + PAD) * u, (y + PAD) * u) }
     val c = t.metal.map { Color(it) }
@@ -118,7 +118,9 @@ private fun DrawScope.frame(t: Tier, shine: Float) {
     drawPath(hexPath(50f, 50f, 40.5f, at), metal)
     if (t.double) { drawPath(hexPath(50f, 50f, 37.5f, at), d2); drawPath(hexPath(50f, 50f, 36.2f, at), edge) }
     val inner = if (t.double) 33.5f else 35.5f
-    drawPath(hexPath(50f, 50f, inner, at), Brush.radialGradient(t.gem.map { Color(it) }, center = at(50f, 42f), radius = inner * 1.4f * u))
+    // the inside of the frame: deep and dark in the dark theme, soft and light (tinted by the metal) in the light one
+    val gem = if (light) listOf(Color.White, Color(t.metal[2]).copy(alpha = .55f), Color(t.metal[1]).copy(alpha = .35f)) else t.gem.map { Color(it) }
+    drawPath(hexPath(50f, 50f, inner, at), Brush.radialGradient(gem, center = at(50f, 42f), radius = inner * 1.4f * u))
     drawPath(hexPath(50f, 50f, inner, at), d2, style = Stroke(u))
     if (t.crown) {
         val crown = poly(at, 33f, 13f, 35f, -1f, 42f, 6f, 50f, -7f, 58f, 6f, 65f, -1f, 67f, 13f)
@@ -195,9 +197,10 @@ fun TierFrame(tier: Tier?, size: Dp, content: @Composable () -> Unit) {
     val turn by anim.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "turn")
     val breathe by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(1300), RepeatMode.Reverse), label = "breathe")
     val twinkle by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "twinkle")
+    val light = !isDarkTheme()
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) { effects(tier, breathe, turn, twinkle) }
-        Canvas(Modifier.fillMaxSize()) { frame(tier, shine) }
+        Canvas(Modifier.fillMaxSize()) { frame(tier, shine, light) }
         // the picture fills the inside of the hexagon (a little lower than the middle, like the frame's gem)
         Box(Modifier.size(size * .5f), contentAlignment = Alignment.Center) { content() }
     }
@@ -207,7 +210,8 @@ fun TierFrame(tier: Tier?, size: Dp, content: @Composable () -> Unit) {
 @Composable
 fun LevelMedal(tier: Tier?, level: Int, size: Dp = 28.dp) {
     val metal = (tier?.metal ?: listOf(0xFF2C3A6A, 0xFF55608F, 0xFF9AA6D6, 0xFF46507C, 0xFF1D2648)).map { Color(it) }
-    val gem = (tier?.gem ?: listOf(0xFF1B2446, 0xFF0C1124)).map { Color(it) }
+    val light = !isDarkTheme()
+    val gem = if (light) listOf(Color.White, metal[2].copy(alpha = .5f)) else (tier?.gem ?: listOf(0xFF1B2446, 0xFF0C1124)).map { Color(it) }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val u = this.size.minDimension / 40f
@@ -217,7 +221,7 @@ fun LevelMedal(tier: Tier?, level: Int, size: Dp = 28.dp) {
             drawPath(outer, metal[4], style = Stroke(u))
             drawPath(hexPath(20f, 20f, 14.5f, at), Brush.radialGradient(gem, center = at(20f, 15f), radius = 18f * u))
         }
-        Text(n(level), color = metal[2], fontWeight = FontWeight.Black,
+        Text(n(level), color = if (light) metal[4] else metal[2], fontWeight = FontWeight.Black,
             fontSize = (size.value * .36f).sp, style = MaterialTheme.typography.labelSmall)
     }
 }

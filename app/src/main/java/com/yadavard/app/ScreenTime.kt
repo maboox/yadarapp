@@ -205,7 +205,8 @@ object ScreenTime {
             ScreenTimeLogic.Level.WARN -> if (!p.contains(stateKey("warn", pkg) + "_" + extra)) {
                 p.edit().putLong(stateKey("warn", pkg) + "_" + extra, now).apply()
                 val left = ScreenTimeLogic.minutesLeft(used, limit, extra)
-                say(app, if (fa) "${Dates.digits(left.toString(), AppLanguage.FA)} دقیقه از وقت ${limit.label} مانده ⏳" else "$left minutes left on ${limit.label} ⏳")
+                val line = line(app, "warn", if (fa) ScreenTimeLogic.warnFa else ScreenTimeLogic.warnEn)
+                say(app, ScreenTimeLogic.fill(line, limit.label, if (fa) Dates.digits(left.toString(), AppLanguage.FA) else left.toString()))
             }
             ScreenTimeLogic.Level.OVER -> {
                 if (limit.mode == "BLOCK") {
@@ -222,7 +223,7 @@ object ScreenTime {
                     if (now - last >= ScreenTimeLogic.REPEAT_MIN * 60_000L) {
                         p.edit().putLong(stateKey("over", pkg), now).apply()
                         val tip = if (suggest(app)) " " + suggestion(app, fa) else ""
-                        say(app, (if (fa) "وقت ${limit.label} امروز تمام شد؛ زیاد داری کار می‌کنی." else "Your time on ${limit.label} is up for today.") + tip)
+                        say(app, ScreenTimeLogic.fill(line(app, "over", if (fa) ScreenTimeLogic.overFa else ScreenTimeLogic.overEn), limit.label) + tip)
                     }
                 }
             }
@@ -234,10 +235,20 @@ object ScreenTime {
         if (Relations.enabled(context)) {
             val today = today()
             RelationsLogic.todayList(Relations.items(context, today), today).firstOrNull()?.let { item ->
-                return if (fa) "چطوره به ${item.person.name} سر بزنی یا زنگ بزنی؟ ☎️" else "How about calling ${item.person.name}? ☎️"
+                return if (fa) "راستی، شاید ${item.person.name} از شنیدن صدات خوشحال بشه 💛" else "By the way, ${item.person.name} might be glad to hear from you 💛"
             }
         }
-        return (if (fa) ScreenTimeLogic.suggestionsFa else ScreenTimeLogic.suggestionsEn).random().let { if (fa) "نظرت چیه $it" else "Maybe: $it" }
+        return line(context, "tip", if (fa) ScreenTimeLogic.tipsFa else ScreenTimeLogic.tipsEn)
+    }
+
+    /** A line from [lines] that was not said lately; the last ones used are kept per [kind]. */
+    private fun line(context: Context, kind: String, lines: List<String>): String {
+        val p = prefs(context)
+        val key = "recent_$kind"
+        val recent = p.getString(key, "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }
+        val i = ScreenTimeLogic.pick(lines.size, recent, kotlin.random.Random.nextInt())
+        p.edit().putString(key, ScreenTimeLogic.remember(lines.size, recent, i).joinToString(",")).apply()
+        return lines[i]
     }
 
     /** Yadimo says it from the corner (when Yadimo is on and may draw over apps), otherwise a notification. */

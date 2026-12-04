@@ -2,6 +2,7 @@ package com.yadavard.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** How long each app was in front, and where it stands against its limit. */
@@ -46,5 +47,28 @@ class ScreenTimeLogicTest {
         assertEquals("1 h 25 min", ScreenTimeLogic.durationText(85 * m, false))
         assertEquals("2 h", ScreenTimeLogic.durationText(120 * m, false))
         assertEquals("7 min", ScreenTimeLogic.durationText(7 * m + 30_000, false))
+    }
+
+    @Test fun linesDoNotRepeatUntilAllWereSaid() {
+        for (lines in listOf(ScreenTimeLogic.warnFa, ScreenTimeLogic.overFa, ScreenTimeLogic.tipsFa)) {
+            var recent = emptyList<Int>()
+            var last = -1
+            repeat(5) { round ->
+                val seen = mutableSetOf<Int>()
+                repeat(lines.size) { k ->
+                    val i = ScreenTimeLogic.pick(lines.size, recent, round * 31 + k * 7)
+                    assertTrue(i != last)
+                    seen += i; last = i
+                    recent = ScreenTimeLogic.remember(lines.size, recent, i)
+                }
+                if (round == 0) assertEquals(lines.size, seen.size)
+            }
+        }
+    }
+
+    @Test fun linesAreKind() {
+        val all = ScreenTimeLogic.warnFa + ScreenTimeLogic.overFa + ScreenTimeLogic.tipsFa
+        for (bad in listOf("بجا", "زیاد", "نظرت چیه")) assertTrue(all.none { bad in it })
+        assertEquals("۵ دقیقه از وقتِ X مانده ⏳", ScreenTimeLogic.fill(ScreenTimeLogic.warnFa[0], "X", "۵"))
     }
 }
