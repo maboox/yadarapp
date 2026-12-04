@@ -25,7 +25,7 @@ import (
 const (
 	maxChatTokens   = 12000
 	maxMessageBytes = 400_000
-	maxAudioBytes   = 8 << 20
+	maxAudioBytes   = 12 << 20
 	callTimeout     = 75 * time.Second
 )
 

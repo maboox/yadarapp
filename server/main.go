@@ -31,6 +31,8 @@ func main() {
 			log.Println("admin setup:", err)
 		}
 		registerRoutes(se)
+		// every night at 03:30 (server time), deleted sync rows older than 90 days go
+		se.App.Cron().MustAdd("yadar_sync_purge", "30 3 * * *", func() { purgeDeletedSync(se.App) })
 		return se.Next()
 	})
 

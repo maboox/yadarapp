@@ -28,7 +28,7 @@ import (
 */
 
 const (
-	syncMaxItems   = 20000  // per user
+	syncMaxItems   = 5000   // per user (rows not deleted)
 	syncMaxPerCall = 500    // items in one request
 	syncMaxData    = 200000 // bytes of one item
 )
@@ -166,7 +166,7 @@ func handleSyncPush(e *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
-	count, _ := e.App.CountRecords("sync_items", dbx.NewExp("user = {:u}", dbx.Params{"u": e.Auth.Id}))
+	count, _ := e.App.CountRecords("sync_items", dbx.NewExp("user = {:u} AND deleted = FALSE", dbx.Params{"u": e.Auth.Id}))
 	saved := 0
 	for _, it := range body.Items {
 		if it.UID == "" || len(it.UID) > 64 || len(it.Data) > syncMaxData || len(it.Kind) > 20 {
@@ -208,4 +208,12 @@ func handleSyncWipe(e *core.RequestEvent) error {
 		return err
 	}
 	return e.JSON(http.StatusOK, map[string]any{"ok": true})
+}
+
+// purgeDeletedSync removes rows deleted more than 90 days ago: every phone has had time to hear about the delete.
+func purgeDeletedSync(app core.App) {
+	cut := nowMs() - 90*24*3600*1000
+	if _, err := app.DB().NewQuery("DELETE FROM sync_items WHERE deleted = TRUE AND at < {:cut}").Bind(dbx.Params{"cut": cut}).Execute(); err != nil {
+		app.Logger().Warn("sync purge", "error", err)
+	}
 }
