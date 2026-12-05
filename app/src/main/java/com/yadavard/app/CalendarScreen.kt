@@ -64,7 +64,7 @@ fun CalendarScreen(items: List<Reminder>, now: Long, padding: PaddingValues, sel
             }
         }
         item(key = "grid") {
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim()) {
+            Surface(shape = MaterialTheme.shapes.large, color = glassFill(MaterialTheme.colorScheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(MaterialTheme.shapes.large)) {
                 Box(Modifier.padding(10.dp)) {
                     MonthGrid(month, selected, onSelect, { month = it }, marks.first, importantDays = marks.second, holidays = holidays)
                 }
@@ -98,7 +98,7 @@ private fun DayInfoCard(day: LocalDate) {
     val friday = day.dayOfWeek == java.time.DayOfWeek.FRIDAY
     val off = friday || events.any { it.holiday }
     val scheme = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.large, color = glassFill(scheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.fillMaxWidth())) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(Dates.weekdayName(day.dayOfWeek, lang), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),

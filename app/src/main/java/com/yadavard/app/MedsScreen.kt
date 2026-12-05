@@ -107,7 +107,7 @@ fun MedsScreen(onClose: () -> Unit) {
             topBar = {
                 TopAppBar(title = { Text(t("دارو و سلامت", "Medicine")) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = glassBarColor()))
             },
             floatingActionButton = {
                 ExtendedFloatingActionButton(onClick = { editing = newMed() }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text(t("داروی تازه", "New medicine")) },
@@ -218,8 +218,8 @@ private fun SlotRow(s: MedLogic.Slot, onOpen: (MedLogic.Slot) -> Unit, actions: 
     val med = s.dose.med
     val color = slotColor(s.state)
     val minute = Instant.ofEpochMilli(s.dose.at).atZone(ZoneId.systemDefault()).let { it.hour * 60 + it.minute }
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(),
-        modifier = Modifier.fillMaxWidth().clickable { onOpen(s) }) {
+    Surface(shape = MaterialTheme.shapes.large, color = glassFill(MaterialTheme.colorScheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(),
+        modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.fillMaxWidth().clickable { onOpen(s) })) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
@@ -282,7 +282,7 @@ private fun MedsList(meds: List<Med>, onEdit: (Med) -> Unit, onRefill: (Med) -> 
         items(meds, key = { it.id }) { m ->
             val left = MedLogic.daysLeft(m)
             val low = MedLogic.isLow(m)
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(), modifier = Modifier.fillMaxWidth().clickable { onEdit(m) }) {
+            Surface(shape = MaterialTheme.shapes.large, color = glassFill(MaterialTheme.colorScheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.fillMaxWidth().clickable { onEdit(m) })) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(formEmoji(m.form), style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(10.dp))

@@ -75,41 +75,27 @@ fun glassColors(dark: Boolean): ColorScheme = if (!dark) lightColorScheme(
 /** The header gradient (quick-add, alarm screen) in the glass look. */
 val glassHero = listOf(0xFF0040C0, 0xFF007AFF, 0xFF5AC8FA)
 
-/** The soft colourful light everything floats over; it drifts very slowly. */
+/** What everything floats over in the glass look (kept for older callers): the wallpaper. */
 @Composable
-fun GlassBackdrop(modifier: Modifier = Modifier) {
-    val dark = isDarkTheme()
-    val drift by rememberInfiniteTransition(label = "glass").animateFloat(0f, 1f,
-        infiniteRepeatable(tween(60_000, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "drift")
-    val base = if (dark) Color(0xFF05060A) else Color(0xFFEEF1F8)
-    val blobs = if (dark) listOf(
-        Triple(Color(0xFF1C3F95), Offset(.12f, .08f), .75f), Triple(Color(0xFF4A1F80), Offset(.95f, .3f), .65f),
-        Triple(Color(0xFF0D5C58), Offset(.15f, .78f), .65f), Triple(Color(0xFF701848), Offset(.9f, .95f), .6f),
-    ) else listOf(
-        Triple(Color(0xFF9CC8FF), Offset(.1f, .06f), .8f), Triple(Color(0xFFFFC1E0), Offset(.98f, .28f), .65f),
-        Triple(Color(0xFFB4F0DA), Offset(.12f, .8f), .7f), Triple(Color(0xFFFFDDB0), Offset(.92f, .96f), .6f),
-        Triple(Color(0xFFD3C6FF), Offset(.55f, .5f), .5f),
-    )
-    Canvas(modifier.fillMaxSize().background(base)) {
-        val w = size.width; val h = size.height
-        blobs.forEachIndexed { i, (c, at, r) ->
-            val dx = (if (i % 2 == 0) 1 else -1) * .06f * drift
-            val center = Offset((at.x + dx) * w, (at.y - dx * .6f) * h)
-            val radius = r * maxOf(w, h) * .7f
-            drawCircle(Brush.radialGradient(listOf(c.copy(alpha = if (dark) .55f else .7f), c.copy(alpha = 0f)), center, radius), radius, center)
+fun GlassBackdrop(modifier: Modifier = Modifier) = GlassWallpaper(modifier.fillMaxSize())
+
+/** A full screen: the glass wallpaper under the content in the glass look (cards on it refract it), the plain background otherwise. */
+@Composable
+fun ScreenSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (!glassOn) { Surface(modifier, color = MaterialTheme.colorScheme.background, content = content); return }
+    val wall = rememberGlassSource()
+    Box(modifier) {
+        GlassWallpaper(Modifier.matchParentSize(), wall)
+        androidx.compose.runtime.CompositionLocalProvider(LocalGlassWallpaper provides wall) {
+            Surface(Modifier.fillMaxSize(), color = Color.Transparent, content = content)
         }
     }
 }
 
-/** A full screen: the glass backdrop under the content in the glass look, the plain background otherwise. */
+/** Top bars of full screens: frosted in the glass look (content scrolls under them), the page colour otherwise. */
 @Composable
-fun ScreenSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (!glassOn) { Surface(modifier, color = MaterialTheme.colorScheme.background, content = content); return }
-    Box(modifier) {
-        GlassBackdrop(Modifier.matchParentSize())
-        Surface(Modifier.fillMaxSize(), color = Color.Transparent, content = content)
-    }
-}
+fun glassBarColor(): Color = if (!glassOn) MaterialTheme.colorScheme.background
+    else if (isDarkTheme()) Color(0xE60B0F1A) else Color(0xE6F3F6FC)
 
 /** The thin lit rim of a glass card (light from the top corner); null when the glass look is off. */
 @Composable
@@ -140,8 +126,8 @@ fun GlassAvatar(tier: Tier?, size: Dp, content: @Composable () -> Unit) {
         Canvas(Modifier.size(size * .74f)) {
             rotate(spin) { drawCircle(Brush.sweepGradient(ring), style = Stroke(width = this.size.minDimension * .045f)) }
         }
-        Surface(shape = CircleShape, color = if (dark) Color.White.copy(alpha = .10f) else Color.White.copy(alpha = .55f),
-            border = glassRim(), modifier = Modifier.size(size * .66f)) {}
+        Box(Modifier.size(size * .66f).liquidGlass(listOf(LocalGlassWallpaper.current), CircleShape, GlassStyle.Lens.copy(blur = 6f,
+            tintLight = Color.White.copy(alpha = .35f), tintDark = Color.White.copy(alpha = .08f))))
         Box(Modifier.size(size * .52f).clip(CircleShape), contentAlignment = Alignment.Center) { content() }
     }
 }

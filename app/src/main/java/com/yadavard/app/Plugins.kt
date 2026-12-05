@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.StickyNote2
@@ -175,17 +178,33 @@ fun FinanceCategoriesEditor() {
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     var adding by remember { mutableStateOf<Boolean?>(null) }
+    var editing by remember { mutableStateOf<FCat?>(null) }
     @Suppress("UNUSED_VARIABLE") val read = tick
     val mine = remember(tick) { Finance.customCategories(context) }
+    val builtIn = remember(tick) { Finance.defaults(context) }
+    @Composable
+    fun row(c: FCat, own: Boolean) {
+        val hidden = !own && Finance.isHidden(context, c.key)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(c.emoji + "  " + Finance.name(c) + if (c.income) t("  (درآمد)", "  (income)") else "", Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (hidden) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .5f) else MaterialTheme.colorScheme.onSurface)
+            IconButton(onClick = { editing = c }) { Icon(Icons.Rounded.Edit, t("ویرایش", "Edit"), Modifier.size(18.dp)) }
+            if (own) IconButton(onClick = { Finance.removeCategory(context, c.key); tick++ }) { Icon(Icons.Rounded.Close, t("حذف", "Remove"), Modifier.size(18.dp)) }
+            else if (Finance.canHide(c.key)) IconButton(onClick = { Finance.setHidden(context, c.key, !hidden); tick++ }) {
+                Icon(if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (hidden) t("نشان دادن", "Show") else t("پنهان کردن", "Hide"), Modifier.size(18.dp))
+            }
+        }
+    }
+    Text(t("دسته‌های پیش‌فرض", "Built-in categories"), style = MaterialTheme.typography.labelLarge)
+    Text(t("اسم و شکلک هر دسته را عوض کن یا پنهانش کن؛ ثبت‌های قبلی سر جایشان می‌مانند.", "Rename, change the emoji or hide any of them; earlier entries stay."),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    builtIn.forEach { row(it, own = false) }
+    HorizontalDivider()
     Text(t("دسته‌های خودت", "Your categories"), style = MaterialTheme.typography.labelLarge)
     if (mine.isEmpty()) Text(t("هنوز دسته‌ای نساخته‌ای؛ دستیار وقتی لازم باشد خودش می‌سازد (مثلاً «کافه»).", "None yet; the assistant makes one when needed (e.g. “Cafe”)."),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    mine.forEach { c ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(c.emoji + "  " + c.fa + if (c.income) t("  (درآمد)", "  (income)") else "", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            IconButton(onClick = { Finance.removeCategory(context, c.key); tick++ }) { Icon(Icons.Rounded.Close, t("حذف", "Remove"), Modifier.size(18.dp)) }
-        }
-    }
+    mine.forEach { row(it, own = true) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { adding = false }) { Text(t("+ دستهٔ خرج", "+ Expense category")) }
         OutlinedButton(onClick = { adding = true }) { Text(t("+ دستهٔ درآمد", "+ Income category")) }
@@ -204,5 +223,22 @@ fun FinanceCategoriesEditor() {
             },
             confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { Finance.addCategory(context, name, emoji, income); adding = null; tick++ }) { Text(t("ساختن", "Create")) } },
             dismissButton = { TextButton(onClick = { adding = null }) { Text(t("انصراف", "Cancel")) } })
+    }
+    editing?.let { c ->
+        val builtInKey = builtIn.any { it.key == c.key }
+        var name by remember(c.key) { mutableStateOf(Finance.name(c)) }
+        var emoji by remember(c.key) { mutableStateOf(c.emoji) }
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text(t("ویرایش دسته", "Edit category")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(name, { name = it.take(30) }, singleLine = true, label = { Text(t("اسم دسته", "Name")) }, shape = RoundedCornerShape(14.dp))
+                    OutlinedTextField(emoji, { emoji = it.take(4) }, singleLine = true, label = { Text(t("شکلک", "Emoji")) }, shape = RoundedCornerShape(14.dp))
+                    if (builtInKey && Finance.isEdited(context, c.key)) TextButton(onClick = { Finance.resetCategory(context, c.key); editing = null; tick++ }) {
+                        Text(t("برگرداندن به حالت اول", "Back to the original"))
+                    }
+                }
+            },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { Finance.editCategory(context, c.key, name, emoji); editing = null; tick++ }) { Text(t("ذخیره", "Save")) } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text(t("انصراف", "Cancel")) } })
     }
 }

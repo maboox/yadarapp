@@ -77,8 +77,8 @@ fun ProfileScreen(padding: PaddingValues, settingsAlert: Boolean, onSettings: ()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 @Composable
                 fun tile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, alert: Boolean, onClick: () -> Unit) {
-                    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(),
-                        modifier = Modifier.weight(1f)) {
+                    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = glassFill(MaterialTheme.colorScheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(),
+                        modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.weight(1f))) {
                         Column(Modifier.padding(vertical = 14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             BadgedBox(badge = { if (alert) Badge() }) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) }
                             Spacer(Modifier.height(6.dp))
@@ -252,7 +252,7 @@ private fun LevelHeader(s: Game.State?, onName: () -> Unit, onUsername: () -> Un
     val fa = AppDisplay.language == AppLanguage.FA
     val level = s?.level ?: 1
     val game = Plugins.gameOn
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, border = glassRim(), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.large, color = glassFill(MaterialTheme.colorScheme.surfaceContainerLow), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.fillMaxWidth())) {
         Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // the ring your token purchases earned goes round the level ring
             val tier = profile?.let { Tier.of(it.purchased, it.admin) }

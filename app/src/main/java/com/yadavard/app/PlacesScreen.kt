@@ -69,7 +69,7 @@ fun PlacesScreen(onClose: () -> Unit) {
             topBar = {
                 TopAppBar(title = { Text(t("یادآور مکانی (آزمایشی)", "Places (experimental)")) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = glassBarColor()))
             },
             floatingActionButton = {
                 ExtendedFloatingActionButton(onClick = {

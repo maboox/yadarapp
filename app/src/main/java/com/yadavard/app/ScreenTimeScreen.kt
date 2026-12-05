@@ -52,7 +52,7 @@ fun ScreenTimeScreen(onClose: () -> Unit) {
             topBar = {
                 TopAppBar(title = { Text(t("زمان صفحه", "Screen time")) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = glassBarColor()))
             },
             floatingActionButton = {
                 if (access) ExtendedFloatingActionButton(onClick = { picking = true }, icon = { Icon(Icons.Rounded.Add, null) },

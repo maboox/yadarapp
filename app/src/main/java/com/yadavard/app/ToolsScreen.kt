@@ -76,8 +76,8 @@ fun ToolsScreen(padding: PaddingValues, now: Long, onOpen: (Plugin) -> Unit) {
         on.forEach { tool ->
             item(key = tool.plugin.name) {
                 val badge = if (tool.plugin == Plugin.GROUPS) groups.invites.size.takeIf { it > 0 }?.let { n(it) } else counts[tool.plugin]
-                Surface(onClick = { onOpen(tool.plugin) }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shadowElevation = cardShadow(2.dp), border = glassRim(), modifier = Modifier.height(124.dp)) {
+                Surface(onClick = { onOpen(tool.plugin) }, shape = RoundedCornerShape(22.dp), color = glassFill(MaterialTheme.colorScheme.surfaceContainerLow),
+                    shadowElevation = cardShadow(2.dp), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(RoundedCornerShape(22.dp)).then(Modifier.height(124.dp))) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
@@ -143,7 +143,7 @@ fun TodayExtras(now: Long, onMeds: () -> Unit, onRelations: () -> Unit) {
     val zone = ZoneId.systemDefault()
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (slots.isNotEmpty()) Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(), modifier = Modifier.fillMaxWidth()) {
+        if (slots.isNotEmpty()) Surface(shape = MaterialTheme.shapes.large, color = glassFill(scheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.fillMaxWidth())) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(Modifier.fillMaxWidth().clickable(onClick = onMeds), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Medication, null, tint = scheme.primary, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
@@ -163,7 +163,7 @@ fun TodayExtras(now: Long, onMeds: () -> Unit, onRelations: () -> Unit) {
                 }
             }
         }
-        if (people.isNotEmpty()) Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(), modifier = Modifier.fillMaxWidth()) {
+        if (people.isNotEmpty()) Surface(shape = MaterialTheme.shapes.large, color = glassFill(scheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.fillMaxWidth())) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(Modifier.fillMaxWidth().clickable(onClick = onRelations), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.People, null, tint = scheme.primary, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))

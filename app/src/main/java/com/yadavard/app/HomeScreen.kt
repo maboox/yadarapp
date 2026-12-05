@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -80,7 +82,12 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp,
             bottom = padding.calculateBottomPadding() + 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item(key = "header") {
+        if (glassOn) {
+            item(key = "glass_header") {
+                GlassHomeHeader(now, searching) { searching = !searching; if (!searching) query = "" }
+            }
+            item(key = "glass_today") { TodayWidget(items, sections, now) }
+        } else item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Column(Modifier.weight(1f)) {
                     val hour = Instant.ofEpochMilli(now).atZone(zone).hour
@@ -128,7 +135,7 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                 }
             }
         }
-        item(key = "stats") {
+        if (!glassOn) item(key = "stats") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 StatCard(t("امروز", "Today"), sections.todayCount, Icons.Rounded.Today, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                 StatCard(t("نیاز به توجه", "Attention"), sections.attention.size, Icons.Rounded.ErrorOutline, MaterialTheme.colorScheme.error, Modifier.weight(1f))
@@ -136,7 +143,16 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
             }
         }
         val used = items.map { it.category }.toSet()
-        if (items.isNotEmpty()) item(key = "filters") {
+        if (items.isNotEmpty() && glassOn) item(key = "filters") {
+            // glass pills; the row is padded so the glass shadows are not cut
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 2.dp)) {
+                item { GlassPill(todayOnly, t("فقط امروز", "Today only"), { todayOnly = !todayOnly; Prefs.setTodayOnly(context, todayOnly) }, Icons.Rounded.Today) }
+                if (used.size > 1 || filter != null) item { GlassPill(filter == null, t("همه", "All"), { filter = null }) }
+                if (used.size > 1 || filter != null) items(Categories.all.map { it.key }.filter { it in used || it == filter }) { c ->
+                    GlassPill(filter == c, c.catLabel(), { filter = if (filter == c) null else c }, c.catIcon(), c.catColor())
+                }
+            }
+        } else if (items.isNotEmpty()) item(key = "filters") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // "Today only" keeps the list short: what needs attention and what is due today.
                 item {
@@ -286,7 +302,7 @@ private fun buildSections(items: List<Reminder>, now: Long, zone: ZoneId): Secti
 
 @Composable
 private fun StatCard(label: String, value: Int, icon: ImageVector, color: Color, modifier: Modifier) {
-    Surface(shape = MaterialTheme.shapes.large, color = if (glassOn) MaterialTheme.colorScheme.surfaceContainerLow else color.copy(alpha = 0.10f), border = glassRim(), modifier = modifier) {
+    Surface(shape = MaterialTheme.shapes.large, color = glassFill(if (glassOn) MaterialTheme.colorScheme.surfaceContainerLow else color.copy(alpha = 0.10f)), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(modifier)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
             Spacer(Modifier.height(6.dp))
@@ -294,5 +310,99 @@ private fun StatCard(label: String, value: Int, icon: ImageVector, color: Color,
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** The glass look's top: the date small, a large title, and a round glass search button. */
+@Composable
+private fun GlassHomeHeader(now: Long, searching: Boolean, onSearch: () -> Unit) {
+    val context = LocalContext.current
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val hour = Instant.ofEpochMilli(now).atZone(zone).hour
+    val name = Prefs.userName(context)
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            Text(Dates.formatDate(today, AppDisplay.calendar, AppDisplay.language, withWeekday = true).uppercase(),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            Text(when (hour) {
+                in 5..11 -> t("صبح بخیر", "Good morning"); in 12..16 -> t("ظهر بخیر", "Good afternoon")
+                in 17..20 -> t("عصر بخیر", "Good evening"); else -> t("شب بخیر", "Good night")
+            } + if (name.isBlank()) "" else t("، $name", ", $name"),
+                fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
+        }
+        GlassOrb(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, t("جست‌وجو", "Search"), onSearch, LocalGlassWallpaper.current, size = 46.dp)
+    }
+}
+
+/** The glass look's "today" widget: how much of today is done (a ring), what is next, and what needs you. */
+@Composable
+private fun TodayWidget(items: List<Reminder>, sections: Sections, now: Long) {
+    val zone = ZoneId.systemDefault()
+    val dayStart = Dates.startOfDay(LocalDate.now(zone), zone)
+    val doneToday = items.count { it.done && !it.missed && it.completedAt >= dayStart }
+    val left = sections.today.size + sections.attention.size
+    val total = doneToday + left
+    val progress = if (total == 0) 1f else doneToday.toFloat() / total
+    val next = (sections.attention + sections.today + sections.tomorrow + sections.week).firstOrNull { !it.attention }
+    val scheme = MaterialTheme.colorScheme
+    val anim by animateFloatAsState(progress, label = "today")
+    Box(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(32.dp)).padding(18.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(82.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val w = 9.dp.toPx()
+                        drawArc(scheme.onSurface.copy(alpha = .1f), 0f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                            topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2), size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w))
+                        drawArc(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color(0xFF5AC8FA), scheme.primary, Color(0xFF34C759), Color(0xFF5AC8FA))),
+                            -90f, 360f * anim, false, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                            topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2), size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w))
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(n(doneToday), fontSize = 24.sp, fontWeight = FontWeight.Black, color = scheme.onSurface, lineHeight = 26.sp)
+                        Text(t("از ${n(total)}", "of $total"), fontSize = 11.sp, color = scheme.onSurfaceVariant, lineHeight = 12.sp)
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(when {
+                        total == 0 -> t("امروز آزادی ✨", "A free day ✨")
+                        left == 0 -> t("همهٔ کارهای امروز انجام شد 🎉", "All done for today 🎉")
+                        else -> t("${n(left)} کار امروز مانده", "$left left today")
+                    }, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = scheme.onSurface)
+                    Text(Dates.otherCalendars(LocalDate.now(zone), AppDisplay.calendar, AppDisplay.language),
+                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                }
+            }
+            if (next != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(scheme.onSurface.copy(alpha = .05f)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(next.reminder.category.catColor().copy(alpha = .18f)), contentAlignment = Alignment.Center) {
+                    Icon(next.reminder.category.catIcon(), null, Modifier.size(18.dp), tint = next.reminder.category.catColor())
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t("بعدی", "Up next"), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                    Text(next.reminder.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = scheme.onSurface)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(Dates.formatTime(next.at, next.reminder.zoneId, AppDisplay.language), fontWeight = FontWeight.Bold, color = scheme.primary)
+                    Text(Dates.relative(next.at, now, AppDisplay.language), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                }
+            }
+            if (sections.attention.isNotEmpty() || sections.weekCount > 0) Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                if (sections.attention.isNotEmpty()) MiniStat("⚠️", n(sections.attention.size), t("نیاز به توجه", "need you"), scheme.error)
+                MiniStat("📅", n(sections.weekCount), t("در ۷ روز آینده", "next 7 days"), scheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStat(emoji: String, value: String, label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(emoji, fontSize = 13.sp); Spacer(Modifier.width(4.dp))
+        Text(value, fontWeight = FontWeight.Bold, color = color, fontSize = 14.sp); Spacer(Modifier.width(4.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

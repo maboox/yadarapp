@@ -92,7 +92,7 @@ fun RelationsScreen(onClose: () -> Unit) {
                 TopAppBar(title = { Text(t("ارتباطات", "Relationships")) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) } },
                     actions = { IconButton(onClick = { showLevels = true }) { Icon(Icons.Rounded.Tune, t("سطح‌ها", "Levels")) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = glassBarColor()))
             },
             floatingActionButton = {
                 ExtendedFloatingActionButton(onClick = { showAdd = true }, icon = { Icon(Icons.Rounded.PersonAdd, null) },
@@ -197,7 +197,7 @@ private fun PersonRow(item: RelationsLogic.Item, today: LocalDate, onOpen: (Rela
     val color = when (item.status) {
         RelationsLogic.Status.LATE -> scheme.error; RelationsLogic.Status.TODAY -> scheme.primary; else -> scheme.onSurfaceVariant
     }
-    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(), modifier = Modifier.fillMaxWidth().clickable { onOpen(item) }) {
+    Surface(shape = MaterialTheme.shapes.large, color = glassFill(scheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.fillMaxWidth().clickable { onOpen(item) })) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                 Text(item.level?.emoji ?: "👤", style = MaterialTheme.typography.titleMedium)

@@ -39,16 +39,77 @@ object Finance {
             MutableList(a.length()) { i ->
                 val o = a.getJSONObject(i)
                 val key = o.getString("k")
-                FCat(key, key, key, o.optString("e", "📌"), FinanceCats.colorFor(key), o.optBoolean("i"))
+                val name = o.optString("n").ifBlank { key }
+                FCat(key, name, name, o.optString("e", "📌"), FinanceCats.colorFor(key), o.optBoolean("i"))
             }
         }.getOrDefault(mutableListOf()).also { custom = it }
     }
 
-    /** The categories of one kind: the built-in ones, then the ones the user made. */
-    fun categories(context: Context, income: Boolean): List<FCat> =
-        FinanceCats.defaults.filter { it.income == income } + customList(context).filter { it.income == income }
+    // The built-in categories can be renamed, given another emoji, or hidden (entries filed under them stay).
+    private fun overrides(context: Context): JSONObject = runCatching { JSONObject(prefs(context).getString("overrides", "{}")!!) }.getOrDefault(JSONObject())
+    private fun hiddenKeys(context: Context): Set<String> = prefs(context).getStringSet("hidden", emptySet()) ?: emptySet()
 
-    fun all(context: Context): List<FCat> = FinanceCats.defaults + customList(context)
+    /** The built-in categories as the user made them (renamed, other emoji), hidden ones included. */
+    fun defaults(context: Context): List<FCat> {
+        val o = overrides(context)
+        return FinanceCats.defaults.map { c ->
+            val e = o.optJSONObject(c.key) ?: return@map c
+            val name = e.optString("n").trim()
+            FCat(c.key, name.ifBlank { c.fa }, name.ifBlank { c.en }, e.optString("e").ifBlank { c.emoji }, c.color, c.income)
+        }
+    }
+
+    fun isHidden(context: Context, key: String) = key in hiddenKeys(context)
+    fun isEdited(context: Context, key: String) = overrides(context).has(key)
+
+    /** "Other" (and the starting category of each kind) always stays, so a new entry always has somewhere to go. */
+    fun canHide(key: String) = key != FinanceCats.OTHER && key != FinanceCats.default(true) && key != FinanceCats.default(false)
+
+    fun setHidden(context: Context, key: String, hidden: Boolean) {
+        if (hidden && !canHide(key)) return
+        val set = hiddenKeys(context).toMutableSet().apply { if (hidden) add(key) else remove(key) }
+        prefs(context).edit().putStringSet("hidden", set).apply()
+        tick++
+    }
+
+    /** Renames a category or changes its emoji (built-in or the user's own); a blank name keeps the old one. */
+    fun editCategory(context: Context, key: String, name: String, emoji: String) {
+        if (FinanceCats.defaults.any { it.key == key }) {
+            val o = overrides(context)
+            o.put(key, JSONObject().put("n", name.trim().take(30)).put("e", emoji.trim().take(4)))
+            prefs(context).edit().putString("overrides", o.toString()).apply()
+        } else {
+            val list = customList(context)
+            val i = list.indexOfFirst { it.key == key }
+            if (i < 0) return
+            val nm = name.trim().take(30).ifBlank { list[i].fa }
+            val c = list[i]
+            list[i] = FCat(c.key, nm, nm, emoji.trim().ifBlank { c.emoji }, c.color, c.income)
+            saveCustom(context)
+        }
+        tick++
+    }
+
+    /** A built-in category back to how it came. */
+    fun resetCategory(context: Context, key: String) {
+        val o = overrides(context); o.remove(key)
+        prefs(context).edit().putString("overrides", o.toString()).apply()
+        tick++
+    }
+
+    private fun saveCustom(context: Context) {
+        prefs(context).edit().putString("custom", JSONArray().apply {
+            customList(context).forEach { put(JSONObject().put("k", it.key).put("n", it.fa).put("e", it.emoji).put("i", it.income)) }
+        }.toString()).apply()
+    }
+
+    /** The categories of one kind to choose from: the built-in ones (not hidden), then the ones the user made. */
+    fun categories(context: Context, income: Boolean): List<FCat> {
+        val hidden = hiddenKeys(context)
+        return defaults(context).filter { it.income == income && it.key !in hidden } + customList(context).filter { it.income == income }
+    }
+
+    fun all(context: Context): List<FCat> = defaults(context) + customList(context)
 
     /** A category by key; an unknown key (e.g. made on another phone) shows as itself. */
     fun cat(context: Context, key: String): FCat =
@@ -62,9 +123,7 @@ object Finance {
         categories(context, income).firstOrNull { it.key.equals(key, true) || it.fa == key || it.en.equals(key, true) }?.let { return it }
         val c = FCat(key, key, key, emoji.ifBlank { "📌" }, FinanceCats.colorFor(key), income)
         customList(context).add(c)
-        prefs(context).edit().putString("custom", JSONArray().apply {
-            customList(context).forEach { put(JSONObject().put("k", it.key).put("e", it.emoji).put("i", it.income)) }
-        }.toString()).apply()
+        saveCustom(context)
         return c
     }
 
@@ -75,14 +134,12 @@ object Finance {
     fun removeCategory(context: Context, key: String) {
         val list = customList(context)
         if (!list.removeAll { it.key == key }) return
-        prefs(context).edit().putString("custom", JSONArray().apply {
-            list.forEach { put(JSONObject().put("k", it.key).put("e", it.emoji).put("i", it.income)) }
-        }.toString()).apply()
+        saveCustom(context)
         tick++
     }
 
     fun exportCategories(context: Context): JSONArray = JSONArray().apply {
-        customList(context).forEach { put(JSONObject().put("k", it.key).put("e", it.emoji).put("i", it.income)) }
+        customList(context).forEach { put(JSONObject().put("k", it.key).put("n", it.fa).put("e", it.emoji).put("i", it.income)) }
     }
 
     fun importCategories(context: Context, a: JSONArray) {
