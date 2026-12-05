@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -274,7 +275,7 @@ private fun effectFor(holder: GlassHolder, style: GlassStyle, size: Size, pad: F
 @androidx.compose.runtime.Composable
 fun GlassWallpaper(modifier: Modifier = Modifier, source: GlassSource? = null) {
     val dark = isDarkTheme()
-    val image = androidx.compose.ui.res.imageResource(if (dark) R.drawable.glass_wall_dark else R.drawable.glass_wall_light)
+    val image = ImageBitmap.imageResource(if (dark) R.drawable.glass_wall_dark else R.drawable.glass_wall_light)
     androidx.compose.foundation.Canvas(modifier.then(if (source != null) Modifier.glassSource(source) else Modifier)) {
         // centre-crop the picture onto the screen
         val iw = image.width.toFloat(); val ih = image.height.toFloat()
