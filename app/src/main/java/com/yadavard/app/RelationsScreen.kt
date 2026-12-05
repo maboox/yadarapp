@@ -86,7 +86,7 @@ fun RelationsScreen(onClose: () -> Unit) {
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    ScreenSurface(Modifier.fillMaxSize()) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(title = { Text(t("ارتباطات", "Relationships")) },
@@ -197,7 +197,7 @@ private fun PersonRow(item: RelationsLogic.Item, today: LocalDate, onOpen: (Rela
     val color = when (item.status) {
         RelationsLogic.Status.LATE -> scheme.error; RelationsLogic.Status.TODAY -> scheme.primary; else -> scheme.onSurfaceVariant
     }
-    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth().clickable { onOpen(item) }) {
+    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(), modifier = Modifier.fillMaxWidth().clickable { onOpen(item) }) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                 Text(item.level?.emoji ?: "👤", style = MaterialTheme.typography.titleMedium)

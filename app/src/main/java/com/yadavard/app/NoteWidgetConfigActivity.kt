@@ -45,7 +45,7 @@ class NoteWidgetConfigActivity : ComponentActivity() {
             YadarTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides
                     if (AppDisplay.language == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    ScreenSurface(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize().systemBarsPadding()) {
                             Text(t("کدام یادداشت روی صفحه باشد؟", "Which note should the widget show?"),
                                 style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(20.dp))

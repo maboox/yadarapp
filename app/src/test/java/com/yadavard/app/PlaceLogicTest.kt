@@ -53,3 +53,32 @@ class PlaceLogicTest {
         assertEquals(true, PlaceLogic.afterFire(a, 5).active)
     }
 }
+
+class PlaceRulesTest {
+    private val utc = java.time.ZoneId.of("UTC")
+    // 2026-12-07 is a Monday; 09:00 and 23:00 UTC
+    private val mon9 = java.time.ZonedDateTime.of(2026, 12, 7, 9, 0, 0, 0, utc).toInstant().toEpochMilli()
+    private val mon23 = mon9 + 14 * 3_600_000L
+    private val work = PlaceAlert(id = 1, title = "سلام", lat = 35.7, lng = 51.4, radius = 300, inside = false)
+
+    @Test fun hoursWindow() {
+        val a = work.copy(fromMin = 7 * 60, toMin = 12 * 60)
+        assertTrue(PlaceLogic.onFix(a, 35.7, 51.4, 20f, mon9, utc) is PlaceLogic.Step.Fire)
+        assertTrue(PlaceLogic.onFix(a, 35.7, 51.4, 20f, mon23, utc) is PlaceLogic.Step.Keep)
+        // overnight window 22:00–06:00
+        val night = work.copy(fromMin = 22 * 60, toMin = 6 * 60)
+        assertTrue(PlaceLogic.onFix(night, 35.7, 51.4, 20f, mon23, utc) is PlaceLogic.Step.Fire)
+        assertTrue(PlaceLogic.onFix(night, 35.7, 51.4, 20f, mon9, utc) is PlaceLogic.Step.Keep)
+    }
+
+    @Test fun perDayAndWeekdays() {
+        val a = work.copy(perDay = 1)
+        val fired = PlaceLogic.afterFire(a, mon9, utc)
+        assertEquals(1, fired.firedCount)
+        assertTrue(!PlaceLogic.allowed(fired, mon9 + 3_600_000L, utc))
+        assertTrue(PlaceLogic.allowed(fired, mon9 + 86_400_000L, utc))
+        // only on Tuesday (bit 1): not on Monday
+        assertTrue(!PlaceLogic.allowed(work.copy(days = 0b10), mon9, utc))
+        assertTrue(PlaceLogic.allowed(work.copy(days = 0b1), mon9, utc))
+    }
+}

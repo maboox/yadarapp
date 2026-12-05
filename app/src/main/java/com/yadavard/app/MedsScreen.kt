@@ -102,7 +102,7 @@ fun MedsScreen(onClose: () -> Unit) {
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    ScreenSurface(Modifier.fillMaxSize()) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(title = { Text(t("دارو و سلامت", "Medicine")) },
@@ -218,7 +218,7 @@ private fun SlotRow(s: MedLogic.Slot, onOpen: (MedLogic.Slot) -> Unit, actions: 
     val med = s.dose.med
     val color = slotColor(s.state)
     val minute = Instant.ofEpochMilli(s.dose.at).atZone(ZoneId.systemDefault()).let { it.hour * 60 + it.minute }
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 1.dp,
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(),
         modifier = Modifier.fillMaxWidth().clickable { onOpen(s) }) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -282,7 +282,7 @@ private fun MedsList(meds: List<Med>, onEdit: (Med) -> Unit, onRefill: (Med) -> 
         items(meds, key = { it.id }) { m ->
             val left = MedLogic.daysLeft(m)
             val low = MedLogic.isLow(m)
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth().clickable { onEdit(m) }) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(), modifier = Modifier.fillMaxWidth().clickable { onEdit(m) }) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(formEmoji(m.form), style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(10.dp))

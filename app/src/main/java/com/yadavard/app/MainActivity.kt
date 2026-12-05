@@ -21,6 +21,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home as OutlinedHome
 import androidx.compose.material.icons.rounded.*
@@ -394,13 +396,16 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
     val settingsAlert = remember(permissionTick) { !allCriticalGranted(context) }
 
     Box(Modifier.fillMaxSize()) {
+        if (glassOn) GlassBackdrop(Modifier.fillMaxSize())
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
-                    NavigationBarItem(selected = tab == Tab.HOME, onClick = { tab = Tab.HOME },
+                val navColors = if (glassOn) NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = .14f),
+                    selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary) else NavigationBarItemDefaults.colors()
+                val navItems: @Composable RowScope.() -> Unit = {
+                    NavigationBarItem(colors = navColors, selected = tab == Tab.HOME, onClick = { tab = Tab.HOME },
                         icon = { Icon(if (tab == Tab.HOME) Icons.Rounded.Home else Icons.Outlined.OutlinedHome, null) }, label = { Text(t("امروز", "Today")) })
-                    NavigationBarItem(selected = tab == Tab.CALENDAR, onClick = { tab = Tab.CALENDAR },
+                    NavigationBarItem(colors = navColors, selected = tab == Tab.CALENDAR, onClick = { tab = Tab.CALENDAR },
                         icon = { Icon(Icons.Rounded.CalendarMonth, null) }, label = { Text(t("تقویم", "Calendar")) })
                     // the assistant, always in the middle
                     Box(Modifier.weight(1f).height(72.dp), contentAlignment = Alignment.Center) {
@@ -411,12 +416,20 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                             }
                         }
                     }
-                    NavigationBarItem(selected = tab == Tab.TOOLS || tab == Tab.NOTES, onClick = { tab = Tab.TOOLS },
+                    NavigationBarItem(colors = navColors, selected = tab == Tab.TOOLS || tab == Tab.NOTES, onClick = { tab = Tab.TOOLS },
                         icon = { Icon(Icons.Rounded.Apps, null) }, label = { Text(t("ابزارها", "Tools")) })
-                    NavigationBarItem(selected = tab == Tab.PROFILE || tab == Tab.SETTINGS || tab == Tab.STATS, onClick = { tab = Tab.PROFILE },
+                    NavigationBarItem(colors = navColors, selected = tab == Tab.PROFILE || tab == Tab.SETTINGS || tab == Tab.STATS, onClick = { tab = Tab.PROFILE },
                         icon = { BadgedBox(badge = { if (settingsAlert) Badge() }) { Icon(Icons.Rounded.AccountCircle, null) } },
                         label = { Text(t("من", "Me"), maxLines = 1) })
                 }
+                if (glassOn) {
+                    // the glass look: a floating frosted capsule, like iOS's tab bar
+                    val capsule = RoundedCornerShape(34.dp)
+                    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp, windowInsets = WindowInsets(0),
+                            modifier = Modifier.clip(capsule).glassEdge(capsule), content = navItems)
+                    }
+                } else NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp, content = navItems)
             },
             floatingActionButton = {
                 if (tab == Tab.HOME || tab == Tab.CALENDAR) ExtendedFloatingActionButton(

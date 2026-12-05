@@ -77,7 +77,7 @@ fun ProfileScreen(padding: PaddingValues, settingsAlert: Boolean, onSettings: ()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 @Composable
                 fun tile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, alert: Boolean, onClick: () -> Unit) {
-                    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 1.dp,
+                    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(),
                         modifier = Modifier.weight(1f)) {
                         Column(Modifier.padding(vertical = 14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             BadgedBox(badge = { if (alert) Badge() }) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) }
@@ -252,12 +252,16 @@ private fun LevelHeader(s: Game.State?, onName: () -> Unit, onUsername: () -> Un
     val fa = AppDisplay.language == AppLanguage.FA
     val level = s?.level ?: 1
     val game = Plugins.gameOn
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, border = glassRim(), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // the ring your token purchases earned goes round the level ring
             val tier = profile?.let { Tier.of(it.purchased, it.admin) }
             // with a tier: Yadimo in the frame the purchases earned; without: the level ring
-            if (tier != null) TierFrame(tier, 250.dp) {
+            if (glassOn && (tier != null || game)) GlassAvatar(tier, 200.dp) {
+                if (rememberYadimoEnabled()) YadimoView(YadimoMood.IDLE, size = 120.dp)
+                else Icon(Icons.Rounded.Face, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+            else if (tier != null) TierFrame(tier, 250.dp) {
                 if (rememberYadimoEnabled()) YadimoView(YadimoMood.IDLE, size = 120.dp)
                 else Icon(Icons.Rounded.Face, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
             }

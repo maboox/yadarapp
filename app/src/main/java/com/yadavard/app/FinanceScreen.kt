@@ -96,7 +96,7 @@ fun FinanceScreen(initialDraft: Txn?, onClose: () -> Unit) {
         if (q.isEmpty()) month else month.filter { it.note.lowercase().contains(q) || Finance.cat(context, it.category).let { c -> c.fa.contains(q) || c.en.lowercase().contains(q) } }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    ScreenSurface(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {

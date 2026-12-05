@@ -46,7 +46,7 @@ fun GroupsScreen(onClose: () -> Unit, onEdit: (EditorRequest) -> Unit, actions: 
     BackHandler { if (open != null) open = null else onClose() }
     fun act(block: suspend () -> Unit) { scope.launch { message = runCatching { block() }.exceptionOrNull()?.let { Errors.explain(it).message }.orEmpty() } }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    ScreenSurface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             val group = state.groups.firstOrNull { it.id == open }
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {

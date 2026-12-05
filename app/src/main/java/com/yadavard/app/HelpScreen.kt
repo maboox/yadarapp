@@ -223,7 +223,7 @@ fun HelpScreen(onClose: () -> Unit) {
     var open by rememberSaveable { mutableStateOf("0.0") }
     // Edge to edge, so the insets below are measured once and the last card is never hidden behind the nav bar.
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        ScreenSurface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) }

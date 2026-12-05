@@ -147,7 +147,8 @@ object ScreenTime {
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg)
 
-    fun isLaunchable(context: Context, pkg: String): Boolean = pkg != context.packageName &&
+    /** An app you open from the launcher (Yadimo itself included, so its own time shows too). */
+    fun isLaunchable(context: Context, pkg: String): Boolean = pkg == context.packageName ||
         runCatching { context.packageManager.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
 
     /** Apps that can be opened from the launcher, by name (for choosing one to limit). */

@@ -83,6 +83,7 @@ object Places {
         .put("lat", a.lat).put("lng", a.lng).put("radius", a.radius).put("place", a.place).put("trigger", a.trigger)
         .put("delay", a.delayMin).put("once", a.once).put("ring", a.ring).put("active", a.active)
         .put("inside", a.inside ?: JSONObject.NULL).put("pending", a.pendingAt).put("fired", a.firedAt)
+        .put("perDay", a.perDay).put("from", a.fromMin).put("to", a.toMin).put("days", a.days).put("firedDay", a.firedDay).put("firedCount", a.firedCount)
 
     fun fromJson(o: JSONObject): PlaceAlert? {
         val title = o.optString("title").trim().ifBlank { return null }
@@ -92,7 +93,9 @@ object Places {
             trigger = if (o.optString("trigger") == "EXIT") "EXIT" else "ENTER", delayMin = o.optInt("delay").coerceIn(0, PlaceLogic.MAX_DELAY_MIN),
             once = o.optBoolean("once"), ring = o.optBoolean("ring"), active = o.optBoolean("active", true),
             inside = if (o.isNull("inside") || !o.has("inside")) null else o.optBoolean("inside"),
-            pendingAt = o.optLong("pending"), firedAt = o.optLong("fired"))
+            pendingAt = o.optLong("pending"), firedAt = o.optLong("fired"),
+            perDay = o.optInt("perDay").coerceIn(0, 20), fromMin = o.optInt("from", -1).coerceIn(-1, 1439), toMin = o.optInt("to", -1).coerceIn(-1, 1439),
+            days = o.optInt("days") and 0x7F, firedDay = o.optLong("firedDay"), firedCount = o.optInt("firedCount"))
     }
 
     // ---------------- permissions ----------------
@@ -131,7 +134,7 @@ object Places {
         val list = all(context).map { a ->
             when (val step = PlaceLogic.due(a, now)) {
                 is PlaceLogic.Step.Fire -> { fire(context, step.alert); changed = true; PlaceLogic.afterFire(step.alert, now) }
-                is PlaceLogic.Step.Keep -> step.alert
+                is PlaceLogic.Step.Keep -> { if (step.alert != a) changed = true; step.alert }
             }
         }
         if (changed) write(context, list)
@@ -167,17 +170,84 @@ object Places {
 
     fun needed(context: Context) = enabled(context) && hasLocation(context) && all(context).any { it.active }
 
-    /** Starts or stops the listening service as the alerts need. */
+    /**
+     * "Always" needs the listening service (and its notification). "Every few minutes" with the "all the time"
+     * permission needs none: an alarm wakes the app, it asks once where you are and goes back to sleep, so there is
+     * no lasting notification and the location is used only for those seconds.
+     */
+    fun usesService(context: Context) = everyMin(context) == 0 || !hasBackground(context)
+
+    /** Starts or stops the listening (service or periodic alarm) as the alerts need. */
     fun ensureService(context: Context) {
         val app = context.applicationContext
-        if (needed(app)) runCatching { ContextCompat.startForegroundService(app, Intent(app, PlaceService::class.java)) }
-        else app.stopService(Intent(app, PlaceService::class.java))
+        val stop = { app.stopService(Intent(app, PlaceService::class.java)) }
+        when {
+            !needed(app) -> { stop(); cancelPeriodic(app) }
+            usesService(app) -> { cancelPeriodic(app); runCatching { ContextCompat.startForegroundService(app, Intent(app, PlaceService::class.java)) } }
+            else -> { stop(); schedulePeriodic(app, false) }
+        }
     }
 
     private fun restart(context: Context) {
         val app = context.applicationContext
         app.stopService(Intent(app, PlaceService::class.java))
+        prefs(app).edit().remove("next_check").apply()
         ensureService(app)
+    }
+
+    private fun periodicPending(context: Context) = PendingIntent.getBroadcast(context, 71_702,
+        Intent(context, PlaceCheckReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun cancelPeriodic(context: Context) {
+        context.getSystemService(AlarmManager::class.java).cancel(periodicPending(context))
+        prefs(context).edit().remove("next_check").apply()
+    }
+
+    /** The next look in [everyMin] minutes; [after] = right after a look (otherwise an alarm already set is kept). */
+    fun schedulePeriodic(context: Context, after: Boolean) {
+        val now = System.currentTimeMillis()
+        val every = everyMin(context).coerceAtLeast(1) * 60_000L
+        val set = prefs(context).getLong("next_check", 0)
+        // an alarm already waiting (and not lost) is left alone, so opening the app does not keep pushing it away
+        if (!after && set in (now + 1)..(now + every)) return
+        val at = now + if (after) every else 5_000L
+        prefs(context).edit().putLong("next_check", at).apply()
+        runCatching { context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, periodicPending(context)) }
+    }
+
+    /** One look at where you are (for the periodic mode): the network first, GPS if that is too rough. */
+    @SuppressLint("MissingPermission")
+    fun lookOnce(context: Context, done: () -> Unit) {
+        val lm = context.getSystemService(LocationManager::class.java)
+        val main = android.os.Handler(Looper.getMainLooper())
+        var finished = false
+        fun finish(loc: Location?) {
+            if (finished) return
+            finished = true
+            Thread { try { loc?.let { check(context, it) } } finally { done() } }.start()
+        }
+        main.postDelayed({ finish(null) }, 25_000)
+        val enabled = { p: String -> runCatching { lm.isProviderEnabled(p) }.getOrDefault(false) }
+        fun ask(provider: String, then: (Location?) -> Unit) {
+            if (!enabled(provider)) { then(null); return }
+            if (Build.VERSION.SDK_INT >= 30) runCatching {
+                lm.getCurrentLocation(provider, null, ContextCompat.getMainExecutor(context)) { then(it) }
+            }.onFailure { then(null) }
+            else runCatching {
+                @Suppress("DEPRECATION")
+                lm.requestSingleUpdate(provider, object : LocationListener {
+                    override fun onLocationChanged(location: Location) { then(location) }
+                    @Deprecated("Deprecated in Java") override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {}
+                    override fun onProviderEnabled(p: String) {}
+                    override fun onProviderDisabled(p: String) { then(null) }
+                }, Looper.getMainLooper())
+            }.onFailure { then(null) }
+        }
+        val smallest = all(context).filter { it.active }.minOfOrNull { it.radius } ?: 300
+        ask(LocationManager.NETWORK_PROVIDER) { net ->
+            if (net != null && net.accuracy <= maxOf(smallest.toFloat(), 150f)) finish(net)
+            else ask(LocationManager.GPS_PROVIDER) { gps -> finish(gps ?: net) }
+        }
     }
 
     const val CHANNEL = "yadar_places_v1"
@@ -241,6 +311,18 @@ class PlaceService : Service(), LocationListener {
         runCatching { getSystemService(LocationManager::class.java).removeUpdates(this) }
         listening = false
         super.onDestroy()
+    }
+}
+
+/** The periodic look (when no service is needed): where are you now, then the next look. */
+class PlaceCheckReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        if (!Places.needed(app) || Places.usesService(app)) { Places.ensureService(app); return }
+        val pending = goAsync()
+        AppDisplay.load(app)
+        Places.schedulePeriodic(app, after = true)
+        Places.lookOnce(app) { pending.finish() }
     }
 }
 

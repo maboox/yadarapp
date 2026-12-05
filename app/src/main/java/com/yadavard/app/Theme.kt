@@ -34,12 +34,15 @@ object AppDisplay {
     var calendar by mutableStateOf(CalendarSystem.PERSIAN)
     var theme by mutableStateOf(ThemeMode.SYSTEM)
     var color by mutableStateOf(ThemeColor.VIOLET)
+    /** The glass (iOS) look, from the hidden menu. */
+    var glass by mutableStateOf(false)
 
     fun load(context: Context) {
         language = Prefs.language(context)
         calendar = Prefs.calendar(context)
         theme = Prefs.theme(context)
         color = Prefs.themeColor(context)
+        glass = Prefs.glass(context)
         Hijri.adjust = Prefs.hijriAdjust(context)
         Categories.ensure(context)
     }
@@ -102,7 +105,7 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
-fun isDarkTheme(): Boolean = if (themeSpec(AppDisplay.color).alwaysDark) true else when (AppDisplay.theme) {
+fun isDarkTheme(): Boolean = if (!AppDisplay.glass && themeSpec(AppDisplay.color).alwaysDark) true else when (AppDisplay.theme) {
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
     ThemeMode.LIGHT -> false
     ThemeMode.DARK -> true
@@ -196,16 +199,16 @@ fun appColors(dark: Boolean, id: ThemeColor): ColorScheme {
 }
 
 /** Gradient of the quick-add header and the alarm screen in the current theme. */
-fun heroColors(): List<Color> = themeSpec(AppDisplay.color).hero.map { Color(it) }
+fun heroColors(): List<Color> = (if (AppDisplay.glass) glassHero else themeSpec(AppDisplay.color).hero).map { Color(it) }
 
 
 @Composable
 fun YadarTheme(darkOverride: Boolean? = null, content: @Composable () -> Unit) {
     val dark = darkOverride ?: isDarkTheme()
     MaterialTheme(
-        colorScheme = appColors(dark, AppDisplay.color),
+        colorScheme = if (AppDisplay.glass) glassColors(dark) else appColors(dark, AppDisplay.color),
         typography = AppTypography,
-        shapes = themeSpec(AppDisplay.color).corner.let { c ->
+        shapes = (if (AppDisplay.glass) 26 else themeSpec(AppDisplay.color).corner).let { c ->
             Shapes(extraSmall = RoundedCornerShape((c / 3).dp), small = RoundedCornerShape((c / 2).dp),
                 medium = RoundedCornerShape((c * 3 / 4).dp), large = RoundedCornerShape(c.dp), extraLarge = RoundedCornerShape((c * 5 / 4).dp))
         },

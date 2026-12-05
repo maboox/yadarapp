@@ -151,7 +151,7 @@ fun EditorScreen(request: EditorRequest, onClose: () -> Unit, onSave: (Reminder)
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    ScreenSurface(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
@@ -411,7 +411,7 @@ private fun unitName(u: RepeatUnit) = when (u) {
 
 @Composable
 private fun Block(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -444,7 +444,7 @@ private fun QuickChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DayToggle(day: DayOfWeek, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun DayToggle(day: DayOfWeek, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Box(modifier.aspectRatio(1f).clip(CircleShape).background(if (on) scheme.primary else scheme.surfaceVariant).clickable(onClick = onClick),
         contentAlignment = Alignment.Center) {

@@ -64,7 +64,7 @@ fun PlacesScreen(onClose: () -> Unit) {
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++; Places.ensureService(context) }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++; Places.ensureService(context) }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    ScreenSurface(Modifier.fillMaxSize()) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(title = { Text(t("یادآور مکانی (آزمایشی)", "Places (experimental)")) },
@@ -103,7 +103,9 @@ fun PlacesScreen(onClose: () -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text(a.title, fontWeight = FontWeight.Bold)
                                 Text((if (a.trigger == "ENTER") t("وقتی رسیدم", "When I arrive") else t("وقتی رفتم", "When I leave")) + " • " +
-                                    PlaceLogic.radiusText(a.radius, fa) + " • " + PlaceLogic.delayText(a.delayMin, fa) + if (a.once) " • " + t("یک بار", "once") else "",
+                                    PlaceLogic.radiusText(a.radius, fa) + " • " + PlaceLogic.delayText(a.delayMin, fa) +
+                                    (if (a.once) " • " + t("یک بار", "once") else if (a.perDay > 0) " • " + t("روزی ${n(a.perDay)} بار", "${a.perDay}×/day") else "") +
+                                    (if (a.fromMin >= 0) " • " + Dates.formatTime(a.fromMin / 60, a.fromMin % 60, AppDisplay.language) + "–" + Dates.formatTime(a.toMin / 60, a.toMin % 60, AppDisplay.language) else ""),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (a.place.isNotBlank()) Text("📍 " + a.place, style = MaterialTheme.typography.bodySmall, maxLines = 1,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -154,6 +156,9 @@ private fun CheckPaceCard() {
                 2, 5 -> t("دقیق و متعادل؛ با GPS و شبکه.", "Precise and balanced; GPS and network.")
                 else -> t("کم‌مصرف؛ بیشتر با شبکه (وای‌فای و دکل). برای جاهای خیلی کوچک شعاع را بزرگ‌تر بگیر.", "Light on battery; mostly network (Wi-Fi, cells). Use a bigger radius for small places.")
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (Places.usesService(context)) t("در این حالت یک اعلان کوچک ثابت می‌ماند و نشانگر موقعیت گوشی روشن است.", "In this mode a small notification stays and the location indicator is on.")
+                else t("بدون اعلان ثابت: هر بار چند ثانیه جایت را می‌پرسد و دوباره خاموش می‌شود.", "No lasting notification: it asks where you are for a few seconds, then stops."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             val lm = context.getSystemService(LocationManager::class.java)
             if (!runCatching { lm.isLocationEnabled }.getOrDefault(true)) TextButton(onClick = {
                 runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -187,7 +192,7 @@ private fun PlaceEditor(start: PlaceAlert, onDismiss: () -> Unit, onSave: (Place
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        ScreenSurface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, t("بستن", "Close")) }
@@ -260,9 +265,35 @@ private fun PlaceEditor(start: PlaceAlert, onDismiss: () -> Unit, onSave: (Place
                         else t("اگر قبل از آن برگشتی، دیگر نمی‌گویم.", "If you come back before then, I won't say it."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+                    Text(t("تکرار", "Repeat"), style = MaterialTheme.typography.titleSmall)
+                    val repeat = when { a.once -> -1; else -> a.perDay }
+                    ChoiceChips(listOf(0, 1, 2, -1), repeat, {
+                        when (it) { 0 -> t("هر بار", "Every time"); 1 -> t("روزی یک بار", "Once a day"); 2 -> t("روزی دو بار", "Twice a day"); else -> t("فقط یک بار", "Only once") }
+                    }, { a = if (it == -1) a.copy(once = true, perDay = 0) else a.copy(once = false, perDay = it) })
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(t("فقط یک بار (بعدش خاموش شود)", "Only once (then switch off)"), Modifier.weight(1f))
-                        Switch(a.once, { a = a.copy(once = it) })
+                        Text(t("فقط در ساعت‌های مشخص", "Only between certain hours"), Modifier.weight(1f))
+                        Switch(a.fromMin >= 0, { on -> a = if (on) a.copy(fromMin = 7 * 60, toMin = 20 * 60) else a.copy(fromMin = -1, toMin = -1) })
+                    }
+                    var pickFrom by remember { mutableStateOf(false) }
+                    var pickTo by remember { mutableStateOf(false) }
+                    if (a.fromMin >= 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("از", "From"))
+                        OutlinedButton(onClick = { pickFrom = true }) { Text(Dates.formatTime(a.fromMin / 60, a.fromMin % 60, AppDisplay.language)) }
+                        Text(t("تا", "to"))
+                        OutlinedButton(onClick = { pickTo = true }) { Text(Dates.formatTime(a.toMin / 60, a.toMin % 60, AppDisplay.language)) }
+                    }
+                    if (pickFrom) TimePickerSheet(a.fromMin / 60, a.fromMin % 60, { pickFrom = false }) { h, m -> a = a.copy(fromMin = h * 60 + m); pickFrom = false }
+                    if (pickTo) TimePickerSheet(a.toMin / 60, a.toMin % 60, { pickTo = false }) { h, m -> a = a.copy(toMin = h * 60 + m); pickTo = false }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("فقط بعضی روزهای هفته", "Only on some days"), Modifier.weight(1f))
+                        Switch(a.days != 0, { on -> a = a.copy(days = if (on) 0x7F and (1 shl (java.time.DayOfWeek.FRIDAY.value - 1)).inv() else 0) })
+                    }
+                    if (a.days != 0) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        generateSequence(Dates.firstDayOfWeek(AppDisplay.calendar)) { it.plus(1) }.take(7).forEach { d ->
+                            DayToggle(d, a.days and (1 shl (d.value - 1)) != 0, Modifier.weight(1f)) {
+                                val next = a.days xor (1 shl (d.value - 1)); if (next != 0) a = a.copy(days = next)
+                            }
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(t("زنگ تمام‌صفحه", "Full-screen alarm"), Modifier.weight(1f))
@@ -356,6 +387,16 @@ fun LabsCard() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(labs, { labs = it; Places.setLabs(context, it) })
+        }
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(t("ظاهر شیشه‌ای (حس iOS)", "Glass look (iOS feel)"), style = MaterialTheme.typography.bodyLarge)
+                Text(t("سطح‌های مات و شفاف روی پس‌زمینهٔ رنگی، رنگ‌های iOS، نوار پایین شناور، قاب گرد پروفایل. روشن و تیره هر دو.",
+                    "Frosted translucent surfaces over a soft colourful backdrop, iOS colours, a floating tab bar, a round profile frame. Light and dark."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(AppDisplay.glass, { Prefs.setGlass(context, it); AppDisplay.glass = it })
         }
     }
 }

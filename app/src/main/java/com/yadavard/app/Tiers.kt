@@ -209,6 +209,16 @@ fun TierFrame(tier: Tier?, size: Dp, content: @Composable () -> Unit) {
 /** The level number in a small hexagon, in the metal of the tier (plain steel when there is none). */
 @Composable
 fun LevelMedal(tier: Tier?, level: Int, size: Dp = 28.dp) {
+    if (glassOn) {
+        val ring = (tier?.metal ?: listOf(0xFF2C3A6A, 0xFF007AFF, 0xFF5AC8FA, 0xFF007AFF, 0xFF0040C0)).map { Color(it) }
+        Surface(shape = CircleShape, color = ring[1].copy(alpha = .16f), border = androidx.compose.foundation.BorderStroke(1.5.dp, Brush.sweepGradient(listOf(ring[2], ring[1], ring[3], ring[2]))),
+            modifier = Modifier.size(size)) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(n(level), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Black, fontSize = (size.value * .4f).sp, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        return
+    }
     val metal = (tier?.metal ?: listOf(0xFF2C3A6A, 0xFF55608F, 0xFF9AA6D6, 0xFF46507C, 0xFF1D2648)).map { Color(it) }
     val light = !isDarkTheme()
     val gem = if (light) listOf(Color.White, metal[2].copy(alpha = .5f)) else (tier?.gem ?: listOf(0xFF1B2446, 0xFF0C1124)).map { Color(it) }

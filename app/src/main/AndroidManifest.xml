@@ -101,6 +101,7 @@
 
         <service android:name=".PlaceService" android:exported="false" android:foregroundServiceType="location" />
         <receiver android:name=".PlaceReceiver" android:exported="false" />
+        <receiver android:name=".PlaceCheckReceiver" android:exported="false" />
         <service android:name=".MedRingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".AlertService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 

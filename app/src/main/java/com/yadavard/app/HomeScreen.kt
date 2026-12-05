@@ -225,7 +225,7 @@ private fun ArchiveDialog(entries: List<Entry>, now: Long, actions: ReminderActi
     val shown = entries.filter { query.isBlank() || it.reminder.title.contains(query.trim(), true) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        ScreenSurface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) }
@@ -286,7 +286,7 @@ private fun buildSections(items: List<Reminder>, now: Long, zone: ZoneId): Secti
 
 @Composable
 private fun StatCard(label: String, value: Int, icon: ImageVector, color: Color, modifier: Modifier) {
-    Surface(shape = MaterialTheme.shapes.large, color = color.copy(alpha = 0.10f), modifier = modifier) {
+    Surface(shape = MaterialTheme.shapes.large, color = if (glassOn) MaterialTheme.colorScheme.surfaceContainerLow else color.copy(alpha = 0.10f), border = glassRim(), modifier = modifier) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
             Spacer(Modifier.height(6.dp))

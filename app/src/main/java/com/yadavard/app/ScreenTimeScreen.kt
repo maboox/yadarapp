@@ -47,7 +47,7 @@ fun ScreenTimeScreen(onClose: () -> Unit) {
     var picking by remember { mutableStateOf(false) }
     val fa = AppDisplay.language == AppLanguage.FA
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    ScreenSurface(Modifier.fillMaxSize()) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(title = { Text(t("زمان صفحه", "Screen time")) },

@@ -126,7 +126,7 @@ private fun ReminderCardBody(entry: Entry, now: Long, actions: ReminderActions, 
     var menu by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     val late = r.done && r.doneLate
-    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, tonalElevation = 0.dp, shadowElevation = 1.dp,
+    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, tonalElevation = 0.dp, shadowElevation = cardShadow(1.dp), border = glassRim(),
         modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.combinedClickable(onClick = { actions.open(r) }, onLongClick = { menu = true })
             .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -397,7 +397,7 @@ fun SettingsCard(title: String, icon: ImageVector, summary: String? = null, coll
     // something elsewhere asked for this card (e.g. a mission that is done here)
     LaunchedEffect(openSignal) { if (openSignal > 0) open = true }
     val rotation by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 1.dp,
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = cardShadow(1.dp), border = glassRim(),
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically,
