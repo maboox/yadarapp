@@ -29,7 +29,7 @@ class YadimoWardrobeActivity : ComponentActivity() {
             YadarTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides
                     if (AppDisplay.language == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                    ScreenSurface(Modifier.fillMaxSize()) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         Column(Modifier.fillMaxSize().statusBarsPadding()) {
                             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { finish() }) { Icon(Icons.Rounded.Close, t("بستن", "Close")) }

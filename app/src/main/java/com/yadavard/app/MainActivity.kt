@@ -386,34 +386,25 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
         )
     }
 
-    // the notes feature can be switched off in Settings → Features; its tab goes with it
+    // the notes feature can be switched off in Tools; its tab goes with it
     val notesOn = rememberPluginOn(Plugin.NOTES)
     LaunchedEffect(notesOn, tab) { if (!notesOn && tab == Tab.NOTES) tab = Tab.HOME }
+    val statsOn = rememberPluginOn(Plugin.STATS)
+    LaunchedEffect(statsOn, tab) { if (!statsOn && tab == Tab.STATS) tab = Tab.TOOLS }
     BackHandler(enabled = editor == null && tab != Tab.HOME) {
-        tab = when (tab) { Tab.SETTINGS, Tab.STATS -> Tab.PROFILE; Tab.NOTES -> Tab.TOOLS; else -> Tab.HOME }
+        tab = when (tab) { Tab.SETTINGS -> Tab.PROFILE; Tab.NOTES, Tab.STATS -> Tab.TOOLS; else -> Tab.HOME }
     }
     // something in the settings needs attention (e.g. notification permission): a dot on the profile tab and the gear
     val settingsAlert = remember(permissionTick) { !allCriticalGranted(context) }
 
-    // the glass look: the screen is recorded so the floating tab bar bends what scrolls under it, and the wallpaper
-    // is recorded so the cards bend it
-    val glass = glassOn
-    val screenGlass = rememberGlassSource()
-    val wallGlass = rememberGlassSource()
-    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize()) {
-      Box(Modifier.fillMaxSize().then(if (glass) Modifier.glassSource(screenGlass) else Modifier)) {
-        if (glass) GlassWallpaper(Modifier.fillMaxSize(), wallGlass)
-        CompositionLocalProvider(LocalGlassWallpaper provides (if (glass) wallGlass else null)) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
-            bottomBar = { if (!glass) {
-                val navColors = if (glassOn) NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = .14f),
-                    selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary) else NavigationBarItemDefaults.colors()
-                val navItems: @Composable RowScope.() -> Unit = {
-                    NavigationBarItem(colors = navColors, selected = tab == Tab.HOME, onClick = { tab = Tab.HOME },
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
+                    NavigationBarItem(selected = tab == Tab.HOME, onClick = { tab = Tab.HOME },
                         icon = { Icon(if (tab == Tab.HOME) Icons.Rounded.Home else Icons.Outlined.OutlinedHome, null) }, label = { Text(t("امروز", "Today")) })
-                    NavigationBarItem(colors = navColors, selected = tab == Tab.CALENDAR, onClick = { tab = Tab.CALENDAR },
+                    NavigationBarItem(selected = tab == Tab.CALENDAR, onClick = { tab = Tab.CALENDAR },
                         icon = { Icon(Icons.Rounded.CalendarMonth, null) }, label = { Text(t("تقویم", "Calendar")) })
                     // the assistant, always in the middle
                     Box(Modifier.weight(1f).height(72.dp), contentAlignment = Alignment.Center) {
@@ -424,24 +415,15 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                             }
                         }
                     }
-                    NavigationBarItem(colors = navColors, selected = tab == Tab.TOOLS || tab == Tab.NOTES, onClick = { tab = Tab.TOOLS },
+                    NavigationBarItem(selected = tab == Tab.TOOLS || tab == Tab.NOTES || tab == Tab.STATS, onClick = { tab = Tab.TOOLS },
                         icon = { Icon(Icons.Rounded.Apps, null) }, label = { Text(t("ابزارها", "Tools")) })
-                    NavigationBarItem(colors = navColors, selected = tab == Tab.PROFILE || tab == Tab.SETTINGS || tab == Tab.STATS, onClick = { tab = Tab.PROFILE },
+                    NavigationBarItem(selected = tab == Tab.PROFILE || tab == Tab.SETTINGS, onClick = { tab = Tab.PROFILE },
                         icon = { BadgedBox(badge = { if (settingsAlert) Badge() }) { Icon(Icons.Rounded.AccountCircle, null) } },
                         label = { Text(t("من", "Me"), maxLines = 1) })
                 }
-                if (glassOn) {
-                    // the glass look: a floating frosted capsule, like iOS's tab bar
-                    val capsule = RoundedCornerShape(34.dp)
-                    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp, windowInsets = WindowInsets(0),
-                            modifier = Modifier.clip(capsule).glassEdge(capsule), content = navItems)
-                    }
-                } else NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp, content = navItems)
-            } },
+            },
             floatingActionButton = {
-                if (glass) Unit
-                else if (tab == Tab.HOME || tab == Tab.CALENDAR) ExtendedFloatingActionButton(
+                if (tab == Tab.HOME || tab == Tab.CALENDAR) ExtendedFloatingActionButton(
                     onClick = {
                         val draft = if (tab == Tab.CALENDAR && calendarDay != LocalDate.now()) draftOn(calendarDay) else null
                         editor = EditorRequest(null, draft)
@@ -452,9 +434,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                     icon = { Icon(Icons.Rounded.Edit, null) }, text = { Text(t("یادداشت جدید", "New note")) },
                     containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             },
-        ) { scaffoldPadding ->
-            // in the glass look the content runs under the floating bar (and leaves room for it at the end)
-            val padding = if (glass) PaddingValues(top = scaffoldPadding.calculateTopPadding(), bottom = navInset + 92.dp) else scaffoldPadding
+        ) { padding ->
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "tab") { current ->
                 when (current) {
                     Tab.HOME -> HomeScreen(items, now, padding, actions, quickText, { quickText = it }, permissionTick,
@@ -467,6 +447,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                     Tab.TOOLS -> ToolsScreen(padding, now) { plugin ->
                         when (plugin) {
                             Plugin.NOTES -> tab = Tab.NOTES
+                            Plugin.STATS -> tab = Tab.STATS
                             Plugin.FINANCE -> { financeDraft = null; showFinance = true }
                             Plugin.MEDS -> showMeds = true
                             Plugin.RELATIONS -> showRelations = true
@@ -490,28 +471,6 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                     Tab.SETTINGS -> SettingsScreen(padding, items.size, permissionTick, onBack = { tab = Tab.PROFILE }, onPermissionChanged = { permissionTick++ },
                         onPackExport = { packExport = emptySet() }, onPackImport = { packImport = it }, onHelp = { showHelp = true })
                 }
-            }
-        }
-        }
-      }
-        // the glass look's bottom: the assistant orb, the liquid tab bar, and the new-item orb
-        if (glass) {
-            val tabs = listOf(
-                LiquidTab(Icons.Rounded.Home, t("امروز", "Today")),
-                LiquidTab(Icons.Rounded.CalendarMonth, t("تقویم", "Calendar")),
-                LiquidTab(Icons.Rounded.Apps, t("ابزارها", "Tools")),
-                LiquidTab(Icons.Rounded.AccountCircle, t("من", "Me"), badge = settingsAlert),
-            )
-            val index = when (tab) { Tab.HOME -> 0; Tab.CALENDAR -> 1; Tab.TOOLS, Tab.NOTES -> 2; else -> 3 }
-            val canAdd = tab == Tab.HOME || tab == Tab.CALENDAR || tab == Tab.NOTES
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassOrb(Icons.Rounded.Mic, t("دستیار صوتی", "Voice assistant"), { startVoice() }, screenGlass, size = 60.dp, prominent = true)
-                LiquidTabBar(tabs, index, { i -> tab = listOf(Tab.HOME, Tab.CALENDAR, Tab.TOOLS, Tab.PROFILE)[i] }, screenGlass, Modifier.weight(1f))
-                if (canAdd) GlassOrb(if (tab == Tab.NOTES) Icons.Rounded.Edit else Icons.Rounded.Add, t("تازه", "New"), {
-                    if (tab == Tab.NOTES) noteEditor = Note(title = "")
-                    else editor = EditorRequest(null, if (tab == Tab.CALENDAR && calendarDay != LocalDate.now()) draftOn(calendarDay) else null)
-                }, screenGlass, size = 60.dp)
             }
         }
         // Assistant: small recording pill at the bottom, floating bubbles at the top.

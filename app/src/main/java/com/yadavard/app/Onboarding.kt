@@ -141,7 +141,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val pager = rememberPagerState { pages.size }
     val last = pager.currentPage == pages.lastIndex
 
-    ScreenSurface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))

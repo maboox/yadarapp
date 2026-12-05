@@ -69,8 +69,6 @@ object Prefs {
 
     /** The user's mascot: a small JSON with the chosen parts. */
     /** The mascot is an optional extra, off until it is switched on in the hidden settings. */
-    fun glass(context: Context): Boolean = prefs(context).getBoolean("ui_glass", false)
-    fun setGlass(context: Context, on: Boolean) = prefs(context).edit().putBoolean("ui_glass", on).apply()
     fun mascotEnabled(context: Context): Boolean = prefs(context).getBoolean("mascot_enabled", false)
     fun setMascotEnabled(context: Context, value: Boolean) = prefs(context).edit().putBoolean("mascot_enabled", value).apply()
     fun mascotJson(context: Context): String? = prefs(context).getString("mascot", null)

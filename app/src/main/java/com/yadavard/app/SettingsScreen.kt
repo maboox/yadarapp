@@ -272,15 +272,6 @@ fun SettingsScreen(padding: PaddingValues, count: Int, permissionTick: Int, onBa
             }
         }
 
-        item { PluginsHeader() }
-        item { NotesPluginCard() }
-        item { FinanceToggleCard() }
-        item { GroupsToggleCard() }
-        item { RelationsPluginCard() }
-        item { MedsPluginCard() }
-        item { ScreenTimePluginCard() }
-        if (Places.labs(context)) item { PlacesPluginCard() }
-        item { GamePluginCard() }
         item { AiCard() }
 
         item {
@@ -313,7 +304,7 @@ fun SettingsScreen(padding: PaddingValues, count: Int, permissionTick: Int, onBa
     }
     if (hidden) androidx.compose.ui.window.Dialog(onDismissRequest = { hidden = false },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        ScreenSurface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { hidden = false }) { Icon(Icons.Rounded.Close, t("بستن", "Close")) }
@@ -389,45 +380,7 @@ private fun CloudSyncSection() {
         dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text(t("انصراف", "Cancel")) } })
 }
 
-/** Turn money (income and expense) on or off; it starts off. */
-@Composable
-private fun FinanceToggleCard() {
-    val context = LocalContext.current
-    var on by remember { mutableStateOf(Plugins.enabled(context, Plugin.FINANCE)) }
-    SettingsCard(t("دخل و خرج", "Money"), Icons.Rounded.Toll,
-        summary = t("ثبت با صدا یا دستی، دسته‌ها و گزارش ماهانه", "By voice or by hand, categories and a monthly report"), collapsible = true, startExpanded = on) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t("دخل و خرج روشن باشد", "Turn on money tracking"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(on, { on = it; Plugins.setEnabled(context, Plugin.FINANCE, it) })
-        }
-        Text(t("با روشن کردنش، بالای صفحهٔ خانه دکمهٔ 💰 می‌آید. به دستیار بگو «۲۵۷ هزار اسنپ دادم از میدان آزادی تا ونک» یا «۱۰۰ تومن نان و ۳۰۰ تومن میوه خریدم» یا «حقوق گرفتم ۲۰ میلیون»؛ کارتی با مبلغ و دسته می‌بیند و چند ثانیه وقت داری اصلاحش کنی، بعد خودش ثبت می‌شود. در دکمهٔ 💰 هم می‌توانی دستی وارد کنی، گزارش ماهانه ببینی و خروجی CSV بگیری.\n\nعددی که بدون واحد گفته شود هزار تومان حساب می‌شود (صد تومن = ۱۰۰٬۰۰۰ تومان). ثبت با صدا مثل بقیهٔ کارهای دستیار نیاز به حساب و توکن دارد؛ ثبت دستی رایگان است و بی‌اینترنت کار می‌کند. اطلاعات مالی مثل یادآوری‌ها روی گوشی می‌ماند (و اگر همگام‌سازی ابری را روشن کرده باشی، رمزنگاری‌شده روی سرور هم هست) و به گروه‌ها نمی‌رود.",
-            "Turning it on adds a 💰 button at the top of Home. Tell the assistant “I paid 257 thousand for a taxi from A to B”, “100 thousand for bread and 300 thousand for fruit” or “I got my 20 million salary”; you see a card with the amount and category, have a few seconds to correct it, then it saves itself. The 💰 button also lets you enter by hand, see a monthly report and export CSV.\n\nA number said without a unit counts as thousands of toman (“100 toman” = 100,000). Voice entry needs an account and tokens like the rest of the assistant; manual entry is free and works offline. Money data stays on the phone like your reminders (and encrypted on the server if you turn on cloud sync) and never goes to groups."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (on) { HorizontalDivider(); FinanceCategoriesEditor() }
-    }
-}
 
-/** Turn groups (shared reminders with family and friends) on or off; they start off. */
-@Composable
-private fun GroupsToggleCard() {
-    val context = LocalContext.current
-    var on by remember { mutableStateOf(Groups.enabled(context)) }
-    val profile by Account.profile.collectAsState()
-    SettingsCard(t("گروه‌ها", "Groups"), Icons.Rounded.Groups,
-        summary = t("یادآوری مشترک با خانواده و دوستان", "Shared reminders with family and friends"), collapsible = true, startExpanded = on) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t("گروه‌ها روشن باشد", "Turn on groups"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(on, { on = it; Plugins.setEnabled(context, Plugin.GROUPS, it) })
-        }
-        Text(t("با روشن کردنش، بالای صفحهٔ خانه دکمهٔ 👥 می‌آید: گروه بساز (مثلاً «خانواده»)، دیگران را با نام کاربری دعوت کن و یادآوری مشترک داشته باشید: قبض‌ها، خرید، داروی مامان… هر یادآوری می‌تواند برای همه یا فقط یک نفر باشد. خاموش بماند، چیزی در برنامه عوض نمی‌شود.",
-            "Turning it on adds a 👥 button at the top of the home screen: make a group (e.g. “Family”), invite people by username and share reminders: bills, shopping, mum's pills… each for everyone or just one person. Left off, nothing in the app changes."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (on && profile == null) Text(t("برای استفاده باید وارد حسابت شوی.", "You need to be signed in to use groups."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        else if (on && profile?.username.isNullOrBlank()) Text(t("یک نام کاربری هم لازم داری؛ از «پروفایل» انتخابش کن.", "You also need a username; pick one on your Profile."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-    }
-}
 
 @Composable
 private fun AiCard(advancedUnlocked: Boolean = false) {

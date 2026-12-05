@@ -15,7 +15,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Relationships (a feature you switch on in Settings → Features): the people you want to stay in touch with, in levels
+ * Relationships (a feature you switch on in Tools): the people you want to stay in touch with, in levels
  * ("every week", "every two weeks", "only on Eids and birthdays"…). Each person has one due day, counted from your last
  * contact; they do not fill the reminder list. A daily summary says who is due, late ones show on Home, and the stats say
  * how on time you were. Everything stays on the phone (encrypted if cloud sync is on) and never goes to groups.

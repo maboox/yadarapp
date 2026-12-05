@@ -137,7 +137,7 @@ fun NoteEditor(note: Note?, onClose: (Note?) -> Unit, onDelete: (Note) -> Unit) 
     }
     val accent = noteColor(color)
     Dialog(onDismissRequest = { onClose(result()) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ScreenSurface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().background(accent.copy(alpha = 0.08f)).systemBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { onClose(result()) }) { Icon(Icons.Rounded.Check, t("ذخیره", "Save")) }

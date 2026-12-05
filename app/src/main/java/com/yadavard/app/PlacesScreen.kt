@@ -64,12 +64,12 @@ fun PlacesScreen(onClose: () -> Unit) {
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++; Places.ensureService(context) }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++; Places.ensureService(context) }
 
-    ScreenSurface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(title = { Text(t("یادآور مکانی (آزمایشی)", "Places (experimental)")) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = glassBarColor()))
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
             },
             floatingActionButton = {
                 ExtendedFloatingActionButton(onClick = {
@@ -192,7 +192,7 @@ private fun PlaceEditor(start: PlaceAlert, onDismiss: () -> Unit, onSave: (Place
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        ScreenSurface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, t("بستن", "Close")) }
@@ -357,22 +357,6 @@ private fun PlaceMap(lat: Double, lng: Double, radius: Int, moveTo: GeoPoint?, o
     }
 }
 
-/** Settings → Features: the experimental location reminders (shown only after the hidden switch). */
-@Composable
-fun PlacesPluginCard() {
-    val context = LocalContext.current
-    val on = rememberPluginOn(Plugin.PLACES)
-    SettingsCard(t("یادآور مکانی (آزمایشی)", "Location reminders (experimental)"), Icons.Rounded.Place,
-        summary = t("وقتی به جایی رسیدی یا از آن رفتی", "When you get to a place or leave it"), collapsible = true, startExpanded = on) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t("یادآور مکانی روشن باشد", "Turn on location reminders"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(on, { Plugins.setEnabled(context, Plugin.PLACES, it) })
-        }
-        Text(t("جا را روی نقشه انتخاب کن، شعاعش را بگو و اینکه وقتی رسیدی یا رفتی، همان لحظه یا چند دقیقه بعد یادت بیندازم. از «ابزارها» باز می‌شود. موقعیتت فقط روی گوشی می‌ماند؛ فقط برای جست‌وجوی نام مکان و نشانی، همان نقطه یا متن به سرور یادیمو می‌رود.",
-            "Pick the place on the map, its radius, and whether to remind you when you arrive or leave, right away or later. Open it from Tools. Your location stays on the phone; only a searched name or a picked point goes to Yadimo's server for the address."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
 
 /** The admin's hidden menu: experimental features. */
 @Composable
@@ -387,16 +371,6 @@ fun LabsCard() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(labs, { labs = it; Places.setLabs(context, it) })
-        }
-        HorizontalDivider()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(t("ظاهر شیشه‌ای (حس iOS)", "Glass look (iOS feel)"), style = MaterialTheme.typography.bodyLarge)
-                Text(t("سطح‌های مات و شفاف روی پس‌زمینهٔ رنگی، رنگ‌های iOS، نوار پایین شناور، قاب گرد پروفایل. روشن و تیره هر دو.",
-                    "Frosted translucent surfaces over a soft colourful backdrop, iOS colours, a floating tab bar, a round profile frame. Light and dark."),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(AppDisplay.glass, { Prefs.setGlass(context, it); AppDisplay.glass = it })
         }
     }
 }

@@ -68,7 +68,7 @@ class YadimoRoomActivity : ComponentActivity() {
                     // the game keeps the needs while it is open; they are saved every couple of seconds
                     LaunchedEffect(Unit) { while (true) { delay(2000); save() } }
                     val s by stats
-                    ScreenSurface(Modifier.fillMaxSize()) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         Column(Modifier.fillMaxSize().systemBarsPadding()) {
                             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { finish() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("بازگشت", "Back")) }

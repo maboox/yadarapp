@@ -2,6 +2,9 @@
 
 package com.yadavard.app
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.ColumnScope
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,8 +48,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-/** The optional features of the app. Each one can be switched on or off in Settings → Features; its data is never deleted by that. */
-enum class Plugin { NOTES, FINANCE, GROUPS, RELATIONS, MEDS, SCREEN, PLACES, GAME }
+/** The optional features of the app. Each one can be switched on or off in Tools (its settings are inside it); its data is never deleted by that. */
+enum class Plugin { NOTES, STATS, FINANCE, GROUPS, RELATIONS, MEDS, SCREEN, PLACES, GAME }
 
 /**
  * Which features are on. Only notes start on (a new install is small and quiet); a phone that already used the
@@ -84,6 +87,7 @@ object Plugins {
         ensure(context)
         return when (plugin) {
             Plugin.NOTES -> notes
+            Plugin.STATS -> prefs(context).getBoolean("stats", true)
             Plugin.FINANCE -> Finance.enabled(context)
             Plugin.GROUPS -> Groups.enabled(context)
             Plugin.RELATIONS -> Relations.enabled(context)
@@ -98,6 +102,7 @@ object Plugins {
         ensure(context)
         when (plugin) {
             Plugin.NOTES -> { notes = on; prefs(context).edit().putBoolean("notes", on).apply() }
+            Plugin.STATS -> prefs(context).edit().putBoolean("stats", on).apply()
             Plugin.FINANCE -> Finance.setEnabled(context, on)
             Plugin.GROUPS -> Groups.setEnabled(context, on)
             Plugin.RELATIONS -> Relations.setEnabled(context, on)
@@ -124,52 +129,11 @@ fun rememberPluginOn(plugin: Plugin): Boolean {
     return remember(Plugins.tick) { Plugins.enabled(context, plugin) }
 }
 
-/** The heading of the features section in Settings. */
-@Composable
-fun PluginsHeader() {
-    Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Extension, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(t("قابلیت‌ها", "Features"), style = MaterialTheme.typography.titleLarge)
-        }
-        Text(t("هر قابلیت را که می‌خواهی روشن کن و تنظیماتش همان‌جاست. خاموش کردن اطلاعات را پاک نمی‌کند؛ فقط پنهانش می‌کند و از دستیار هم برمی‌دارد.",
-            "Turn on the features you want; their settings are right there. Switching one off keeps its data, hides it and takes it out of the assistant."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 @Composable
 private fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Switch(on, onChange)
-    }
-}
-
-@Composable
-fun NotesPluginCard() {
-    val context = LocalContext.current
-    val on = rememberPluginOn(Plugin.NOTES)
-    SettingsCard(t("یادداشت‌ها", "Notes"), Icons.Rounded.StickyNote2,
-        summary = t("برگهٔ یادداشت، فهرست و چک‌لیست", "Notes tab, lists and checklists"), collapsible = true, startExpanded = on) {
-        SwitchRow(t("یادداشت‌ها روشن باشد", "Turn on notes"), on) { Plugins.setEnabled(context, Plugin.NOTES, it) }
-        Text(t("برگهٔ «یادداشت» پایین صفحه، ویجت یادداشت و کارهای دستیار روی یادداشت (مثل «لیست خرید بساز») با این کلید روشن می‌شوند. اگر خاموشش کنی یادداشت‌هایت می‌مانند و دوباره که روشن کنی همه‌جا هستند.",
-            "The Notes tab, the note widget and what the assistant does with notes (like “make a shopping list”) follow this switch. If you turn it off your notes stay and come back when you turn it on."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-fun GamePluginCard() {
-    val context = LocalContext.current
-    val on = rememberPluginOn(Plugin.GAME)
-    SettingsCard(t("یادیمو و بازی", "Yadimo and the game"), Icons.Rounded.Face,
-        summary = t("شخصیت یادیمو، امتیاز و سطح، مأموریت‌ها و نشان‌ها", "The Yadimo character, points and levels, missions and badges"), collapsible = true, startExpanded = on) {
-        SwitchRow(t("یادیمو و بازی روشن باشد", "Turn on Yadimo and the game"), on) { Plugins.setEnabled(context, Plugin.GAME, it) }
-        Text(t("روشن که باشد: یادیمو گوشهٔ صفحه‌ها و روی نوار ضبط می‌آید، با انجام کارها امتیاز می‌گیری و سطح و نشان و مأموریت داری. تنظیمات یادیمو (لباس‌ها، حرف زدن، سلام صبح و خانه‌اش) در تب «پروفایل» است.\n\nخاموش که باشد: برنامه ساده و بدون شخصیت است؛ امتیاز و سطح و یادیمو نشان داده نمی‌شوند. اطلاعاتت (سطح، لباس‌ها، خریدها) می‌ماند.",
-            "On: Yadimo shows around the app and on the recording bar, you earn points for getting things done and have levels, badges and missions. Yadimo's settings (outfits, chatter, morning hello and its home) are on the Profile tab.\n\nOff: the app is plain, without the character; points, levels and Yadimo are hidden. Your progress, outfits and purchases stay."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -242,4 +206,14 @@ fun FinanceCategoriesEditor() {
             confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { Finance.editCategory(context, c.key, name, emoji); editing = null; tick++ }) { Text(t("ذخیره", "Save")) } },
             dismissButton = { TextButton(onClick = { editing = null }) { Text(t("انصراف", "Cancel")) } })
     }
+}
+
+/** A feature's own settings, opened from the gear inside the feature (not from the main settings). */
+@Composable
+fun PluginSettingsDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(t("تنظیمات $title", "$title settings")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(t("بستن", "Close")) } })
 }

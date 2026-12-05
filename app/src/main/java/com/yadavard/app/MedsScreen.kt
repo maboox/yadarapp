@@ -92,6 +92,7 @@ fun MedsScreen(onClose: () -> Unit) {
     val slots by produceState(emptyList<MedLogic.Slot>(), tick, minute.longValue) { value = withContext(Dispatchers.IO) { Meds.slotsToday(context) } }
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<Med?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
     var actionsFor by remember { mutableStateOf<MedLogic.Slot?>(null) }
     val newMed = { Med(name = "", startDay = LocalDate.now().toEpochDay(), lowDays = Meds.defaultLowDays(context)) }
 
@@ -102,12 +103,13 @@ fun MedsScreen(onClose: () -> Unit) {
         }
     }
 
-    ScreenSurface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(title = { Text(t("دارو و سلامت", "Medicine")) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = glassBarColor()))
+                    actions = { IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, t("تنظیمات", "Settings")) } },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
             },
             floatingActionButton = {
                 ExtendedFloatingActionButton(onClick = { editing = newMed() }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text(t("داروی تازه", "New medicine")) },
@@ -140,6 +142,7 @@ fun MedsScreen(onClose: () -> Unit) {
             onUndo = { actionsFor = null; s.log?.let { Meds.undo(context, it) } },
             onEdit = { actionsFor = null; editing = s.dose.med })
     }
+    if (showSettings) PluginSettingsDialog(t("دارو", "medicine"), { showSettings = false }) { MedsSettings() }
     editing?.let { m -> MedEditDialog(m, onDismiss = { editing = null }, onSave = { saved -> editing = null; Meds.save(context, saved) },
         onDelete = { editing = null; Meds.delete(context, m) }) }
 }
@@ -218,8 +221,8 @@ private fun SlotRow(s: MedLogic.Slot, onOpen: (MedLogic.Slot) -> Unit, actions: 
     val med = s.dose.med
     val color = slotColor(s.state)
     val minute = Instant.ofEpochMilli(s.dose.at).atZone(ZoneId.systemDefault()).let { it.hour * 60 + it.minute }
-    Surface(shape = MaterialTheme.shapes.large, color = glassFill(MaterialTheme.colorScheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(),
-        modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.fillMaxWidth().clickable { onOpen(s) })) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth().clickable { onOpen(s) }) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
@@ -282,7 +285,7 @@ private fun MedsList(meds: List<Med>, onEdit: (Med) -> Unit, onRefill: (Med) -> 
         items(meds, key = { it.id }) { m ->
             val left = MedLogic.daysLeft(m)
             val low = MedLogic.isLow(m)
-            Surface(shape = MaterialTheme.shapes.large, color = glassFill(MaterialTheme.colorScheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.fillMaxWidth().clickable { onEdit(m) })) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth().clickable { onEdit(m) }) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(formEmoji(m.form), style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(10.dp))
@@ -551,9 +554,8 @@ private fun MedEditDialog(med: Med, onDismiss: () -> Unit, onSave: (Med) -> Unit
 // ---------------- the settings card ----------------
 
 @Composable
-fun MedsPluginCard() {
+fun MedsSettings() {
     val context = LocalContext.current
-    val on = rememberPluginOn(Plugin.MEDS)
     var onTime by remember { mutableIntStateOf(Meds.onTimeMin(context)) }
     var missAfter by remember { mutableIntStateOf(Meds.missAfterMin(context)) }
     var snooze by remember { mutableIntStateOf(Meds.snoozeMin(context)) }
@@ -568,51 +570,38 @@ fun MedsPluginCard() {
             soundName = Meds.soundName(context)
         }
     }
-    SettingsCard(t("دارو و سلامت", "Medicine"), Icons.Rounded.Medication,
-        summary = t("وقت‌های دارو، مقدار هر بار، موجودی و هشدار تمام شدن", "Times, doses, stock and a warning before it runs out"), collapsible = true, startExpanded = on) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t("دارو و سلامت روشن باشد", "Turn on medicine"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(on, { Plugins.setEnabled(context, Plugin.MEDS, it) })
-        }
-        Text(t("داروهایت را با ساعت‌ها، مقدار هر بار، هر چند وقت یک بار، قبل یا بعد از غذا و تعداد موجودی تعریف کن. سر هر وقت زنگ دارو می‌زند (یا اگر بخواهی فقط اعلان می‌آید) و داروهای هم‌ساعت با هم یک‌جا نشان داده می‌شوند، با «خوردم»، «بعداً» و «رد کردن»؛ با هر «خوردم» به اندازهٔ همان نوبت از موجودی کم می‌شود و وقتی موجودی رو به اتمام باشد خبر می‌دهم. با دکمهٔ 💊 بالای صفحهٔ خانه باز می‌شود. اطلاعات فقط روی گوشی می‌ماند (و با همگام‌سازی ابری رمزشده) و به گروه‌ها نمی‌رود.\n\nاین برنامه جای پزشک و دستور او نیست؛ فقط یادآور است.",
-            "Define your medicines with times, dose, how often, with or without food and the stock. At each time it rings (or just notifies, if you prefer), medicines of the same time together, with Taken, Later and Skip; every Taken takes that dose off the stock and I warn you before it runs out. Open it with the 💊 button on Home. Data stays on the phone (encrypted if cloud sync is on) and never goes to groups.\n\nThis is a reminder, not medical advice."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (on) {
-            HorizontalDivider()
-            Text(t("تا چند دقیقه بعد از وقت، «به موقع» حساب شود", "On time within"), style = MaterialTheme.typography.labelLarge)
-            ChoiceChips(listOf(30, 60, 120), onTime, { t("${n(it)} دقیقه", "$it min") }, { onTime = it; Meds.setOnTimeMin(context, it) })
-            Text(t("اگر ثبت نکردم، بعد از چند ساعت «جا افتاده» حساب شود", "Count as missed after"), style = MaterialTheme.typography.labelLarge)
-            ChoiceChips(listOf(120, 240, 480), missAfter, { t("${n(it / 60)} ساعت", "${it / 60} h") }, { missAfter = it; Meds.setMissAfterMin(context, it) })
-            Text(t("یادآوری دارو چطور بیاید", "How medicine reminders come"), style = MaterialTheme.typography.labelLarge)
-            ChoiceChips(listOf("RING", "NOTIFY"), alert, { if (it == "RING") t("زنگ‌دار، صفحهٔ کامل", "Rings, full screen") else t("اعلان با صدا", "Notification") },
-                { alert = it; Meds.setAlertMode(context, it) })
-            if (alert == "RING" && !Notifier.canFullScreen(context)) Text(t("برای اینکه صفحهٔ دارو روی قفل گوشی هم بیاید، اجازهٔ «اعلان تمام‌صفحه» را در تنظیمات برنامه بده.",
-                "To show the medicine page over the lock screen, allow full-screen notifications for the app."),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            Text(t("صدای دارو", "Medicine sound"), style = MaterialTheme.typography.labelLarge)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(soundName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                IconButton(onClick = { AlertSound.playOnce(context, alarm = alert == "RING", Meds.soundUri(context)) }) { Icon(Icons.Rounded.PlayArrow, t("شنیدن", "Play")) }
-                TextButton(onClick = {
-                    soundPicker.launch(android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                        putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_ALARM or android.media.RingtoneManager.TYPE_RINGTONE or android.media.RingtoneManager.TYPE_NOTIFICATION)
-                        putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
-                        putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                        putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Meds.soundUri(context))
-                        putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, t("صدای دارو", "Medicine sound"))
-                    })
-                }) { Text(t("انتخاب", "Choose")) }
-            }
-            if (Meds.sound(context) != null || soundName != Meds.soundName(context)) TextButton(onClick = { Meds.setSound(context, null); soundName = Meds.soundName(context) }) {
-                Text(t("مثل یادآوری‌ها باشد", "Same as reminders"))
-            }
-            Text(t("«بعداً» چند دقیقه", "“Later” means"), style = MaterialTheme.typography.labelLarge)
-            ChoiceChips(listOf(5, 10, 15, 30), snooze, { t("${n(it)} دقیقه", "$it min") }, { snooze = it; Meds.setSnoozeMin(context, it) })
-            Text(t("برای داروی تازه، چند روز قبل از تمام شدن خبر بدهم", "For a new medicine, warn me this many days before it runs out"), style = MaterialTheme.typography.labelLarge)
-            ChoiceChips(listOf(2, 3, 5, 7, 10, 14), lowDays, { n(it) }, { lowDays = it; Meds.setDefaultLowDays(context, it) })
-            if (!Scheduler.canExact(context)) Text(t("برای اینکه اعلان دارو سر ساعت دقیق بیاید، اجازهٔ «زنگ و یادآوری» (آلارم دقیق) را در تنظیمات برنامه بده؛ وگرنه ممکن است چند دقیقه دیر بیاید.",
-                "For medicine notifications on the exact minute, allow “Alarms & reminders” (exact alarms) for the app; otherwise they may come a few minutes late."),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
+    Text(t("تا چند دقیقه بعد از وقت، «به موقع» حساب شود", "On time within"), style = MaterialTheme.typography.labelLarge)
+    ChoiceChips(listOf(30, 60, 120), onTime, { t("${n(it)} دقیقه", "$it min") }, { onTime = it; Meds.setOnTimeMin(context, it) })
+    Text(t("اگر ثبت نکردم، بعد از چند ساعت «جا افتاده» حساب شود", "Count as missed after"), style = MaterialTheme.typography.labelLarge)
+    ChoiceChips(listOf(120, 240, 480), missAfter, { t("${n(it / 60)} ساعت", "${it / 60} h") }, { missAfter = it; Meds.setMissAfterMin(context, it) })
+    Text(t("یادآوری دارو چطور بیاید", "How medicine reminders come"), style = MaterialTheme.typography.labelLarge)
+    ChoiceChips(listOf("RING", "NOTIFY"), alert, { if (it == "RING") t("زنگ‌دار، صفحهٔ کامل", "Rings, full screen") else t("اعلان با صدا", "Notification") },
+        { alert = it; Meds.setAlertMode(context, it) })
+    if (alert == "RING" && !Notifier.canFullScreen(context)) Text(t("برای اینکه صفحهٔ دارو روی قفل گوشی هم بیاید، اجازهٔ «اعلان تمام‌صفحه» را در تنظیمات برنامه بده.",
+        "To show the medicine page over the lock screen, allow full-screen notifications for the app."),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    Text(t("صدای دارو", "Medicine sound"), style = MaterialTheme.typography.labelLarge)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(soundName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        IconButton(onClick = { AlertSound.playOnce(context, alarm = alert == "RING", Meds.soundUri(context)) }) { Icon(Icons.Rounded.PlayArrow, t("شنیدن", "Play")) }
+        TextButton(onClick = {
+            soundPicker.launch(android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_ALARM or android.media.RingtoneManager.TYPE_RINGTONE or android.media.RingtoneManager.TYPE_NOTIFICATION)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Meds.soundUri(context))
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, t("صدای دارو", "Medicine sound"))
+            })
+        }) { Text(t("انتخاب", "Choose")) }
     }
+    if (Meds.sound(context) != null || soundName != Meds.soundName(context)) TextButton(onClick = { Meds.setSound(context, null); soundName = Meds.soundName(context) }) {
+        Text(t("مثل یادآوری‌ها باشد", "Same as reminders"))
+    }
+    Text(t("«بعداً» چند دقیقه", "“Later” means"), style = MaterialTheme.typography.labelLarge)
+    ChoiceChips(listOf(5, 10, 15, 30), snooze, { t("${n(it)} دقیقه", "$it min") }, { snooze = it; Meds.setSnoozeMin(context, it) })
+    Text(t("برای داروی تازه، چند روز قبل از تمام شدن خبر بدهم", "For a new medicine, warn me this many days before it runs out"), style = MaterialTheme.typography.labelLarge)
+    ChoiceChips(listOf(2, 3, 5, 7, 10, 14), lowDays, { n(it) }, { lowDays = it; Meds.setDefaultLowDays(context, it) })
+    if (!Scheduler.canExact(context)) Text(t("برای اینکه اعلان دارو سر ساعت دقیق بیاید، اجازهٔ «زنگ و یادآوری» (آلارم دقیق) را در تنظیمات برنامه بده؛ وگرنه ممکن است چند دقیقه دیر بیاید.",
+        "For medicine notifications on the exact minute, allow “Alarms & reminders” (exact alarms) for the app; otherwise they may come a few minutes late."),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }

@@ -72,6 +72,8 @@ object AssistantSession {
         spoken = file != null
         _state.value = State(stage = if (file != null) Stage.TRANSCRIBING else Stage.THINKING, host = host, heard = text.orEmpty())
         job = scope.launch {
+          UsageLog.sessionActive = true
+          try {
             val ai = OpenRouter(app)
             // For the usage list: tokens charged during this request and how long the recording was.
             val chargedBefore = Account.chargedTotal
@@ -102,6 +104,7 @@ object AssistantSession {
                 delay(if (_state.value.asking) 180_000 else if (result.shown.isEmpty()) 30_000 else 90_000)
                 if (_state.value.stage == Stage.RESULT && _state.value.actions.isEmpty()) dismiss()
             }
+          } finally { UsageLog.sessionActive = false }
         }
     }
 

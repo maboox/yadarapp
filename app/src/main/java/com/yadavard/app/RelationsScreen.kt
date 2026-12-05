@@ -75,6 +75,7 @@ fun RelationsScreen(onClose: () -> Unit) {
     var editing by remember { mutableStateOf<Person?>(null) }
     var showAdd by remember { mutableStateOf(false) }
     var showLevels by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var showContacts by remember { mutableStateOf(false) }
     var showBulk by remember { mutableStateOf(false) }
 
@@ -86,13 +87,16 @@ fun RelationsScreen(onClose: () -> Unit) {
         }
     }
 
-    ScreenSurface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(title = { Text(t("ارتباطات", "Relationships")) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) } },
-                    actions = { IconButton(onClick = { showLevels = true }) { Icon(Icons.Rounded.Tune, t("سطح‌ها", "Levels")) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = glassBarColor()))
+                    actions = {
+                        IconButton(onClick = { showLevels = true }) { Icon(Icons.Rounded.Tune, t("سطح‌ها", "Levels")) }
+                        IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, t("تنظیمات", "Settings")) }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
             },
             floatingActionButton = {
                 ExtendedFloatingActionButton(onClick = { showAdd = true }, icon = { Icon(Icons.Rounded.PersonAdd, null) },
@@ -134,6 +138,7 @@ fun RelationsScreen(onClose: () -> Unit) {
     if (showContacts) ContactsDialog(levels, onDismiss = { showContacts = false })
     if (showBulk) BulkAddDialog(levels, onDismiss = { showBulk = false })
     if (showLevels) RelationsLevelsDialog { showLevels = false }
+    if (showSettings) PluginSettingsDialog(t("ارتباطات", "relationships"), { showSettings = false }) { RelationsSettings() }
 }
 
 @Composable
@@ -197,7 +202,7 @@ private fun PersonRow(item: RelationsLogic.Item, today: LocalDate, onOpen: (Rela
     val color = when (item.status) {
         RelationsLogic.Status.LATE -> scheme.error; RelationsLogic.Status.TODAY -> scheme.primary; else -> scheme.onSurfaceVariant
     }
-    Surface(shape = MaterialTheme.shapes.large, color = glassFill(scheme.surfaceContainerLow), shadowElevation = cardShadow(1.dp), border = if (glassOn) null else glassRim(), modifier = Modifier.glassCard(MaterialTheme.shapes.large).then(Modifier.fillMaxWidth().clickable { onOpen(item) })) {
+    Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerLow, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth().clickable { onOpen(item) }) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                 Text(item.level?.emoji ?: "👤", style = MaterialTheme.typography.titleMedium)
@@ -524,7 +529,7 @@ fun OccasionPicker(selected: Set<String>, onChange: (Set<String>) -> Unit) {
 
 // ---------------- levels ----------------
 
-/** The levels: each with a gap, occasions and which kinds of contact count. Also opened from Settings → Features. */
+/** The levels: each with a gap, occasions and which kinds of contact count. Also opened from the feature's settings. */
 @Composable
 fun RelationsLevelsDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -698,34 +703,20 @@ private fun LevelBar(title: String, t0: RelationsLogic.Tally) {
 // ---------------- the settings card ----------------
 
 @Composable
-fun RelationsPluginCard() {
+fun RelationsSettings() {
     val context = LocalContext.current
-    val on = rememberPluginOn(Plugin.RELATIONS)
     var digest by remember { mutableStateOf(Relations.digestOn(context)) }
     var minutes by remember { mutableIntStateOf(Relations.digestMinutes(context)) }
     var pickTime by remember { mutableStateOf(false) }
     var levels by remember { mutableStateOf(false) }
-    SettingsCard(t("ارتباطات", "Relationships"), Icons.Rounded.People,
-        summary = t("یادآوری خبر گرفتن از آدم‌ها، سطح‌ها و آمار", "Staying in touch: levels, a daily summary and stats"), collapsible = true, startExpanded = on) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t("ارتباطات روشن باشد", "Turn on relationships"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(on, { Plugins.setEnabled(context, Plugin.RELATIONS, it) })
-        }
-        Text(t("آدم‌هایی را که می‌خواهی مرتب ازشان خبر بگیری در «سطح»‌ها بگذار (هفتگی، دو هفته‌ای، ماهی، فقط مناسبت‌ها…). برای هر نفر یک موعد حساب می‌شود، از آخرین باری که ارتباط گرفتی؛ در فهرست یادآوری‌ها نمی‌آیند و فقط خلاصهٔ روزانه و عقب‌افتاده‌ها دیده می‌شوند. با دکمهٔ 🤝 بالای صفحهٔ خانه باز می‌شود. اسم و شماره‌ها فقط روی گوشی می‌مانند (و با همگام‌سازی ابری رمزشده)، و به گروه‌ها نمی‌روند.",
-            "Put the people you want to stay in touch with into levels (weekly, fortnightly, monthly, only on occasions…). Each person gets one due day, counted from your last contact; they stay out of the reminder list and you only see a daily summary and who is late. Open it with the 🤝 button on Home. Names and numbers stay on the phone (encrypted if cloud sync is on) and never go to groups."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (on) {
-            HorizontalDivider()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t("خلاصهٔ روزانه", "Daily summary"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(digest, { digest = it; Relations.setDigestOn(context, it) })
-            }
-            if (digest) OutlinedButton(onClick = { pickTime = true }, Modifier.fillMaxWidth()) {
-                Text(t("ساعت خلاصه: ", "Summary time: ") + Dates.formatTime(minutes / 60, minutes % 60, AppDisplay.language))
-            }
-            OutlinedButton(onClick = { levels = true }, Modifier.fillMaxWidth()) { Text(t("ویرایش سطح‌ها", "Edit levels")) }
-        }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(t("خلاصهٔ روزانه", "Daily summary"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(digest, { digest = it; Relations.setDigestOn(context, it) })
     }
+    if (digest) OutlinedButton(onClick = { pickTime = true }, Modifier.fillMaxWidth()) {
+        Text(t("ساعت خلاصه: ", "Summary time: ") + Dates.formatTime(minutes / 60, minutes % 60, AppDisplay.language))
+    }
+    OutlinedButton(onClick = { levels = true }, Modifier.fillMaxWidth()) { Text(t("ویرایش سطح‌ها", "Edit levels")) }
     if (pickTime) TimePickerSheet(minutes / 60, minutes % 60, { pickTime = false }) { h, m -> pickTime = false; minutes = h * 60 + m; Relations.setDigestMinutes(context, minutes) }
     if (levels) RelationsLevelsDialog { levels = false }
 }

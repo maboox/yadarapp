@@ -71,6 +71,7 @@ fun FinanceScreen(initialDraft: Txn?, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var quick by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     val from = Dates.startOfDay(anchor, zone)
     val to = Dates.startOfDay(Dates.shiftMonth(anchor, 1, cal), zone)
     val prevFrom = Dates.startOfDay(Dates.shiftMonth(anchor, -1, cal), zone)
@@ -96,7 +97,7 @@ fun FinanceScreen(initialDraft: Txn?, onClose: () -> Unit) {
         if (q.isEmpty()) month else month.filter { it.note.lowercase().contains(q) || Finance.cat(context, it.category).let { c -> c.fa.contains(q) || c.en.lowercase().contains(q) } }
     }
 
-    ScreenSurface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -105,6 +106,7 @@ fun FinanceScreen(initialDraft: Txn?, onClose: () -> Unit) {
                     IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                         Icon(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, t("جست‌وجو", "Search"))
                     }
+                    IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, t("تنظیمات", "Settings")) }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, t("بیشتر", "More")) }
                         DropdownMenu(menu, { menu = false }) {
@@ -159,6 +161,7 @@ fun FinanceScreen(initialDraft: Txn?, onClose: () -> Unit) {
         }
     }
 
+    if (showSettings) PluginSettingsDialog(t("دخل و خرج", "money"), { showSettings = false }) { FinanceCategoriesEditor() }
     editing?.let { tx ->
         TxnDialog(tx, onDismiss = { editing = null }, onSave = { saved ->
             editing = null

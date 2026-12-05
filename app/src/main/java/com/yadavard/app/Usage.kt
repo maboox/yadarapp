@@ -17,7 +17,10 @@ object UsageLog {
     data class Entry(val time: Long, val tokens: Double, val voiceSeconds: Int, val counts: Map<String, Int>, val failed: Boolean = false)
 
     /** Kinds of work, in the order they are listed. */
-    val kinds = listOf("create", "update", "complete", "missed", "postpone", "delete", "note", "question", "yadimo")
+    val kinds = listOf("create", "update", "complete", "missed", "postpone", "delete", "note", "expense", "question", "yadimo", "other")
+
+    /** An assistant request is running (it logs itself as one entry); other AI calls log on their own. */
+    @Volatile var sessionActive = false
 
     private const val MAX = 200
 
@@ -34,7 +37,8 @@ object UsageLog {
     }.getOrDefault(emptyList())
 
     fun add(context: Context, entry: Entry) {
-        if (entry.tokens <= 0.0 && !entry.failed) return
+        // an unlimited account is charged nothing, but its requests are listed all the same
+        if (entry.tokens <= 0.0 && !entry.failed && entry.counts.isEmpty() && entry.voiceSeconds <= 0) return
         val list = (listOf(entry) + entries(context)).take(MAX)
         val arr = JSONArray()
         list.forEach { e ->
@@ -76,6 +80,7 @@ object UsageLog {
             "note" -> t("$c کار روی یادداشت", "$count note change" + if (count > 1) "s" else "")
             "expense" -> t("$c ثبت دخل و خرج", "$count money entr" + if (count > 1) "ies" else "y")
             "yadimo" -> t("خرید لوازم یادیمو", "Yadimo outfit")
+            "other" -> t("کار دیگر با هوش مصنوعی", "other AI work")
             else -> t("پرسش و پاسخ", "question")
         }
     }

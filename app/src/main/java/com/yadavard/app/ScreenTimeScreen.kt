@@ -45,14 +45,16 @@ fun ScreenTimeScreen(onClose: () -> Unit) {
     val limits = remember(tick) { ScreenTime.limits(context) }
     var editing by remember { mutableStateOf<AppLimit?>(null) }
     var picking by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     val fa = AppDisplay.language == AppLanguage.FA
 
-    ScreenSurface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(title = { Text(t("زمان صفحه", "Screen time")) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = glassBarColor()))
+                    actions = { IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, t("تنظیمات", "Settings")) } },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
             },
             floatingActionButton = {
                 if (access) ExtendedFloatingActionButton(onClick = { picking = true }, icon = { Icon(Icons.Rounded.Add, null) },
@@ -139,6 +141,7 @@ fun ScreenTimeScreen(onClose: () -> Unit) {
             onSave = { saved -> editing = null; ScreenTime.saveLimits(context, limits.filter { it.pkg != saved.pkg } + saved) },
             onDelete = { editing = null; ScreenTime.saveLimits(context, limits.filter { it.pkg != l.pkg }) })
     }
+    if (showSettings) PluginSettingsDialog(t("زمان صفحه", "screen time"), { showSettings = false }) { ScreenTimeSettings() }
     if (picking) AppPickerDialog(onDismiss = { picking = false }) { pkg, label -> picking = false; editing = limits.firstOrNull { it.pkg == pkg } ?: AppLimit(pkg, label, 30) }
 }
 
@@ -193,22 +196,11 @@ private fun AppPickerDialog(onDismiss: () -> Unit, onPick: (String, String) -> U
 // ---------------- the settings card ----------------
 
 @Composable
-fun ScreenTimePluginCard() {
+fun ScreenTimeSettings() {
     val context = LocalContext.current
-    val on = rememberPluginOn(Plugin.SCREEN)
     var suggest by remember { mutableStateOf(ScreenTime.suggest(context)) }
-    SettingsCard(t("زمان صفحه", "Screen time"), Icons.Rounded.HourglassBottom,
-        summary = t("ببین هر برنامه چقدر استفاده شده و برایش سقف بگذار", "See how long each app is used and set limits"), collapsible = true, startExpanded = on) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t("زمان صفحه روشن باشد", "Turn on screen time"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(on, { Plugins.setEnabled(context, Plugin.SCREEN, it) })
-        }
-        Text(t("با اجازهٔ «دسترسی به استفاده» می‌بینی هر برنامه امروز چقدر باز بوده و برای هر کدام سقف روزانه می‌گذاری (مثلاً اینستاگرام ۳۰ دقیقه). نزدیک سقف یادیمو از گوشهٔ صفحه خبر می‌دهد (یا یک اعلان)، و بعد از آن یا فقط یادآوری می‌کند و کار بهتری پیشنهاد می‌دهد، یا یک صفحهٔ کامل می‌آید که بپرسد خارج می‌شوی یا چند دقیقه تمدید می‌کنی. با دکمهٔ «زمان صفحه» در خانه باز می‌شود. همهٔ این اطلاعات فقط روی گوشی است.",
-            "With “usage access” you see how long each app was open today and set a daily limit for any of them (e.g. Instagram 30 minutes). Near the limit Yadimo says so from the corner (or a notification); after it, either a reminder with something better to do, or a full screen asking whether to stop or take a few more minutes. Open it with Screen time on Home. All of this stays on the phone."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (on) Row(Modifier.fillMaxWidth().clickable { suggest = !suggest; ScreenTime.setSuggest(context, suggest) }, verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(suggest, { suggest = it; ScreenTime.setSuggest(context, it) })
-            Text(t("کار بهتری پیشنهاد بده (کتاب، خانواده، قدم زدن…)", "Suggest something better (reading, family, a walk…)"))
-        }
+    Row(Modifier.fillMaxWidth().clickable { suggest = !suggest; ScreenTime.setSuggest(context, suggest) }, verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(suggest, { suggest = it; ScreenTime.setSuggest(context, it) })
+        Text(t("یک پیشنهاد کوچک کنار پیام‌ها (آب، نفس عمیق، چند قدم…)", "A small tip with the messages (water, a deep breath, a few steps…)"))
     }
 }

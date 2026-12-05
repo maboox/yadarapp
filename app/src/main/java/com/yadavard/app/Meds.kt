@@ -19,7 +19,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Medicine and health (a feature you switch on in Settings → Features): each medicine has its times of day, how much each
+ * Medicine and health (a feature you switch on in Tools): each medicine has its times of day, how much each
  * time, how often, a course, a food rule and a stock. A notification comes at each time with "Taken", "In 10 minutes" and
  * "Skip"; every "Taken" takes that dose from the stock, and when the stock is about to run out you are told in time.
  * Everything stays on the phone (encrypted if cloud sync is on) and never goes to groups.

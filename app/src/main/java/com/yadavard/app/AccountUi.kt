@@ -440,6 +440,8 @@ fun UsageDialog(onDone: () -> Unit) {
                 Text(t("۳۰ روز اخیر: ${n(recent.size)} بار استفاده • ${tokensLabel(recent.sumOf { it.tokens })} توکن",
                     "Last 30 days: ${recent.size} uses • ${tokensLabel(recent.sumOf { it.tokens })} tokens"),
                     style = MaterialTheme.typography.titleSmall)
+                if (Account.profile.collectAsState().value?.unlimited == true) Text(t("حسابت نامحدود است؛ از موجودی چیزی کم نمی‌شود.", "Your account is unlimited; nothing is taken from the balance."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 if (entries.isEmpty()) Text(t("هنوز از دستیار استفاده نکرده‌ای.", "You haven't used the assistant yet."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -453,7 +455,7 @@ fun UsageDialog(onDone: () -> Unit) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(UsageLog.describe(e), style = MaterialTheme.typography.bodyMedium)
                                 }
-                                Text(tokensLabel(e.tokens), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                                Text(if (e.tokens <= 0.0) (if (e.failed) "—" else t("رایگان", "free")) else tokensLabel(e.tokens), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary)
                             }
                         }

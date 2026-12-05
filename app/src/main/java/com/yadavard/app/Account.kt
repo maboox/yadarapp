@@ -374,6 +374,7 @@ object Account {
             .put("max_tokens", body.optInt("max_tokens", 1500)).put("temperature", body.optDouble("temperature", 0.0))
         val res = call(context, "POST", "/api/yadar/ai/chat", req, timeout = 120_000)
         afterCall(context, res)
+        logOutside(context, res, 0)
         return res.optString("content")
     }
 
@@ -383,7 +384,14 @@ object Account {
             .put("language", if (fa()) "fa" else "en")
         val res = call(context, "POST", "/api/yadar/ai/transcribe", req, timeout = 120_000)
         afterCall(context, res)
+        logOutside(context, res, ((file.length() - 44).coerceAtLeast(0) / 32_000L).toInt())
         return res.optString("text")
+    }
+
+    /** AI work outside an assistant request (e.g. adding many people at once) goes into the usage list too. */
+    private fun logOutside(context: Context, res: JSONObject, voiceSeconds: Int) {
+        if (UsageLog.sessionActive) return
+        runCatching { UsageLog.add(context, UsageLog.Entry(System.currentTimeMillis(), res.optDouble("charged", 0.0), voiceSeconds, mapOf("other" to 1))) }
     }
 }
 

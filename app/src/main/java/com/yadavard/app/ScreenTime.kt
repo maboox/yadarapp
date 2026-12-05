@@ -50,7 +50,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Screen time (a feature you switch on in Settings → Features): with the phone's "usage access", it shows how long each
+ * Screen time (a feature you switch on in Tools): with the phone's "usage access", it shows how long each
  * app was used today, and keeps the daily limits you set. Near a limit Yadimo (or a notification) says so; over it, a
  * NUDGE limit says it again now and then with something better to do, and a BLOCK limit covers the app with a full
  * screen that asks whether to stop or take a few more minutes. Nothing leaves the phone.
