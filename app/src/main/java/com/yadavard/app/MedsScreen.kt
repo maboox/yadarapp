@@ -559,6 +559,15 @@ fun MedsPluginCard() {
     var snooze by remember { mutableIntStateOf(Meds.snoozeMin(context)) }
     var alert by remember { mutableStateOf(Meds.alertMode(context)) }
     var lowDays by remember { mutableIntStateOf(Meds.defaultLowDays(context)) }
+    var soundName by remember { mutableStateOf(Meds.soundName(context)) }
+    val soundPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val uri = result.data?.getParcelableExtra<android.net.Uri>(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            Meds.setSound(context, uri?.takeIf { !android.media.RingtoneManager.isDefault(it) }?.toString())
+            soundName = Meds.soundName(context)
+        }
+    }
     SettingsCard(t("دارو و سلامت", "Medicine"), Icons.Rounded.Medication,
         summary = t("وقت‌های دارو، مقدار هر بار، موجودی و هشدار تمام شدن", "Times, doses, stock and a warning before it runs out"), collapsible = true, startExpanded = on) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -580,6 +589,23 @@ fun MedsPluginCard() {
             if (alert == "RING" && !Notifier.canFullScreen(context)) Text(t("برای اینکه صفحهٔ دارو روی قفل گوشی هم بیاید، اجازهٔ «اعلان تمام‌صفحه» را در تنظیمات برنامه بده.",
                 "To show the medicine page over the lock screen, allow full-screen notifications for the app."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(t("صدای دارو", "Medicine sound"), style = MaterialTheme.typography.labelLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(soundName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                IconButton(onClick = { AlertSound.playOnce(context, alarm = alert == "RING", Meds.soundUri(context)) }) { Icon(Icons.Rounded.PlayArrow, t("شنیدن", "Play")) }
+                TextButton(onClick = {
+                    soundPicker.launch(android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                        putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_ALARM or android.media.RingtoneManager.TYPE_RINGTONE or android.media.RingtoneManager.TYPE_NOTIFICATION)
+                        putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+                        putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Meds.soundUri(context))
+                        putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, t("صدای دارو", "Medicine sound"))
+                    })
+                }) { Text(t("انتخاب", "Choose")) }
+            }
+            if (Meds.sound(context) != null || soundName != Meds.soundName(context)) TextButton(onClick = { Meds.setSound(context, null); soundName = Meds.soundName(context) }) {
+                Text(t("مثل یادآوری‌ها باشد", "Same as reminders"))
+            }
             Text(t("«بعداً» چند دقیقه", "“Later” means"), style = MaterialTheme.typography.labelLarge)
             ChoiceChips(listOf(5, 10, 15, 30), snooze, { t("${n(it)} دقیقه", "$it min") }, { snooze = it; Meds.setSnoozeMin(context, it) })
             Text(t("برای داروی تازه، چند روز قبل از تمام شدن خبر بدهم", "For a new medicine, warn me this many days before it runs out"), style = MaterialTheme.typography.labelLarge)

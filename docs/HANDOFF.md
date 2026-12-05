@@ -10,7 +10,7 @@
 ## پروژه
 - مخزن `maboox/yadarapp`؛ شاخهٔ کار: `claude/yadar-accounts` (نسخهٔ بازار). شاخهٔ `claude/epic-archimedes-1fxiqb` نسخهٔ آفلاین قدیمی است و به‌روز نمی‌شود.
 - اسم برنامه: **یادیمو / Yadimo** (به‌خاطر شکایت مالکیت فکری «یادآر» عوض شد). بسته: `com.yadavard.app.plus` (تغییرناپذیر). پوشهٔ پشتیبان روی گوشی هنوز `Download/Yadar`.
-- نسخهٔ فعلی: 4.3.3 (versionCode 75).
+- نسخهٔ فعلی: 4.3.4 (versionCode 76).
 - **مهم:** CI با هر push، release قبلی APK را پاک می‌کند؛ لینک را فقط بعد از آخرین push بده و بعدش push نکن. هر نسخه versionCode را بالا ببر.
 - CI: `.github/workflows/android.yml` تست‌ها، release، debug و store (با Secrets: KEYSTORE_BASE64، KEYSTORE_PASSWORD، KEY_ALIAS، KEY_PASSWORD) را می‌سازد و در release `apk-claude-yadar-accounts` با نام‌های `Yadimo-<sha7>.apk` و `Yadimo-bazaar-<sha7>.apk` می‌گذارد. هر push بیلد قبلی همان شاخه را لغو می‌کند.
 - تست‌های JVM محلی: `/tmp/claude-0/jvmtest/run.sh` (ممکن است در محیط جدید نباشد؛ CI تست‌ها را اجرا می‌کند).
@@ -169,6 +169,10 @@
 - نمایش: در فهرست یادآوری‌ها نمی‌آیند؛ دکمهٔ 🤝 در خانه، چیپ «N نفر عقب‌افتاده»، اعلان خلاصهٔ روزانه (`RelationsReceiver`، ساعت قابل تنظیم، پیش‌فرض ۹:۰۰) و `RelationsScreen` با سه برگه: امروز، همه، آمار. افزودن: دستی، از مخاطبین (`READ_CONTACTS`، فقط وقتی دکمه زده شود)، و «چند نفر یک‌جا» با صدا/نوشته (`OpenRouter.extractPeople` + جدول تأیید). دکمه‌های تماس/پیامک/واتس‌اپ/تلگرام.
 - پشتیبان (`relations` در فایل) و همگام‌سازی ابری (`person` و `rellevels`) دارد؛ به گروه‌ها نمی‌رود. **تغییر سروری لازم نیست.**
 - **مناسبت‌ها و تقویم:** `Occasions.all` کامل‌تر شد (مذهبی قمری، ملی شمسی، جهانی) با تعطیلات رسمی ایران (`holiday`)؛ `Occasions.on(date)` مناسبت‌های هر روز را در هر سه تقویم می‌دهد (۳۰ در ماه ۲۹ روزه روی ۲۹ می‌افتد). برگهٔ تقویم: کارت جدای «روز انتخاب‌شده» و تعطیلات رسمی قرمز در شبکه. تعطیلات قمری با رؤیت ممکن است یک روز فرق کنند. تست: `RelationsTest`، `CalendarsTest`.
+
+## نسخهٔ 4.3.4 (به‌روزرسانی از بازار، صدای دارو)
+- `AppUpdate.kt` با کتابخانهٔ `com.github.cafebazaar:bazaarUpdater:1.2.0`: در onResume (هر ۶ ساعت) `getNewVersionState`؛ کارت «نسخهٔ تازه» در خانه (`UpdateCard`) و در تنظیمات (`UpdateSettingsRow`)؛ دانلودشده → `installDownloadedUpdate` (خطا → `updateApplication`)؛ دکمهٔ روشن کردن به‌روزرسانی خودکار بازار.
+- صدای دارو: کانال‌های دارو بی‌صدا شدند (v2) و خود برنامه صدا را پخش می‌کند، مثل یادآوری‌ها: `MedRingService` (FGS mediaPlayback، تا `Prefs.ringMinutes`) برای حالت زنگ‌دار و `AlertSound.notifyOnce` برای اعلان. پیش‌فرض همان صدای یادآوری‌ها؛ «صدای دارو» در کارت تنظیمات دارو (`Meds.sound`).
 
 ## نسخهٔ 4.3.3 (زنگ دارو)
 - `Meds.alertMode` («RING» پیش‌فرض / «NOTIFY») در کارت تنظیمات دارو. RING: کانال `yadar_meds_ring_v1` با صدای آلارم، FLAG_INSISTENT و full-screen به `MedAlarmActivity` (صفحهٔ سبز نعنایی، متفاوت از زنگ یادآوری).

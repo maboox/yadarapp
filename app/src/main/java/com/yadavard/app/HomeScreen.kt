@@ -109,6 +109,7 @@ fun HomeScreen(items: List<Reminder>, now: Long, padding: PaddingValues, actions
                 placeholder = { Text(t("جست‌وجو در یادآوری‌ها", "Search reminders")) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) }, shape = RoundedCornerShape(18.dp))
         }
+        item(key = "update") { UpdateCard() }
         if (!notificationsOk || !exactOk) item(key = "warning") {
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth(),
                 onClick = {

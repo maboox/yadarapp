@@ -42,11 +42,11 @@ object AlertSound {
         return runCatching { RingtoneManager.getRingtone(context, Uri.parse(custom))?.getTitle(context) }.getOrNull() ?: custom
     }
 
-    fun player(context: Context, alarm: Boolean, loop: Boolean): MediaPlayer? {
+    fun player(context: Context, alarm: Boolean, loop: Boolean, override: Uri? = null): MediaPlayer? {
         val attributes = AudioAttributes.Builder()
             .setUsage(if (alarm) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION_EVENT)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        val candidates = listOfNotNull(soundUri(context, alarm),
+        val candidates = listOfNotNull(override, soundUri(context, alarm),
             RingtoneManager.getDefaultUri(if (alarm) RingtoneManager.TYPE_ALARM else RingtoneManager.TYPE_NOTIFICATION),
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)).distinct()
         for (uri in candidates) {
@@ -79,7 +79,7 @@ object AlertSound {
     fun stopVibration(context: Context) { vibrator(context)?.cancel() }
 
     /** Short sound for a regular reminder. Respects silent/vibrate mode and Do Not Disturb. */
-    fun notifyOnce(context: Context) {
+    fun notifyOnce(context: Context, override: Uri? = null) {
         val audio = context.getSystemService(AudioManager::class.java)
         val nm = context.getSystemService(NotificationManager::class.java)
         val dnd = nm.currentInterruptionFilter.let { it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
@@ -89,15 +89,15 @@ object AlertSound {
         }
         if (dnd) return
         vibrate(context, false)
-        playOnce(context, alarm = false)
+        playOnce(context, alarm = false, override)
     }
 
     /** Plays one sound to completion (also used for previews and as a fallback). */
-    fun playOnce(context: Context, alarm: Boolean) {
+    fun playOnce(context: Context, alarm: Boolean, override: Uri? = null) {
         val app = context.applicationContext
         main.post {
             oneShot?.let { runCatching { it.stop() }; it.release() }
-            val mp = player(app, alarm, loop = false) ?: return@post
+            val mp = player(app, alarm, loop = false, override) ?: return@post
             oneShot = mp
             mp.setOnCompletionListener { it.release(); if (oneShot === it) oneShot = null }
             runCatching { mp.start() }

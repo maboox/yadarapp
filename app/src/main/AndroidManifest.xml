@@ -94,6 +94,7 @@
             android:showWhenLocked="true" android:turnScreenOn="true" android:excludeFromRecents="true"
             android:launchMode="singleInstance" android:taskAffinity="${applicationId}.hello" />
 
+        <service android:name=".MedRingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".AlertService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <service android:name=".AssistantBubbleService" android:exported="false" android:foregroundServiceType="dataSync" />

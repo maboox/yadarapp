@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         claimBazaarLogin()
+        AppUpdate.check(this)
         YadimoTalk.schedule(this)
         Announce.schedule(this)
         Relations.schedule(this)

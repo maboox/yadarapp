@@ -28,9 +28,9 @@ object Meds {
     var tick by mutableIntStateOf(0)
         private set
 
-    private const val CHANNEL = "yadar_meds_v1"
-    /** The ringing channel: alarm sound, insistent, full screen. */
-    private const val CHANNEL_RING = "yadar_meds_ring_v1"
+    // Silent channels: like the reminders, the app plays the sound itself (the reminders' sound, or the medicine's own).
+    private const val CHANNEL = "yadar_meds_v2"
+    private const val CHANNEL_RING = "yadar_meds_ring_v2"
     /** One notification for every dose that waits now, so medicines of the same time come together. */
     const val ALERT_ID = 72_000_001
     private const val ACTION_ALARM = "com.yadavard.app.meds.ALARM"
@@ -66,6 +66,14 @@ object Meds {
     /** "RING": rings like an alarm with a full-screen medicine page; "NOTIFY": a notification with a sound. */
     fun alertMode(context: Context) = prefs(context).getString("alert", "RING") ?: "RING"
     fun setAlertMode(context: Context, mode: String) { prefs(context).edit().putString("alert", mode).apply() }
+    /** The medicine's own sound (a ringtone uri), or null for the same sound as the reminders. */
+    fun sound(context: Context): String? = prefs(context).getString("sound", null)
+    fun setSound(context: Context, uri: String?) { prefs(context).edit().putString("sound", uri).apply() }
+    fun soundUri(context: Context): Uri? = sound(context)?.let { runCatching { Uri.parse(it) }.getOrNull() }
+    fun soundName(context: Context): String {
+        val custom = sound(context) ?: return if (fa(context)) "مثل یادآوری‌ها" else "Same as reminders"
+        return runCatching { android.media.RingtoneManager.getRingtone(context, Uri.parse(custom))?.getTitle(context) }.getOrNull() ?: custom
+    }
     /** The default "warn me this many days before it runs out" for a new medicine. */
     fun defaultLowDays(context: Context) = prefs(context).getInt("low_days", 5)
     fun setDefaultLowDays(context: Context, d: Int) { prefs(context).edit().putInt("low_days", d).apply() }
@@ -204,16 +212,14 @@ object Meds {
 
     private fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        listOf("yadar_meds_v1", "yadar_meds_ring_v1").forEach { runCatching { manager.deleteNotificationChannel(it) } }
         manager.createNotificationChannel(NotificationChannel(CHANNEL, if (fa(context)) "دارو" else "Medicine", NotificationManager.IMPORTANCE_HIGH).apply {
             description = if (fa(context)) "وقت خوردن دارو و کم‌موجودی" else "Time to take a medicine and low stock"
+            setSound(null, null); enableVibration(false)
         })
         manager.createNotificationChannel(NotificationChannel(CHANNEL_RING, if (fa(context)) "زنگ دارو" else "Medicine alarm", NotificationManager.IMPORTANCE_HIGH).apply {
             description = if (fa(context)) "زنگ و صفحهٔ کامل وقت دارو" else "Ringing full-screen alert for medicine"
-            setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
-                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE),
-                android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            enableVibration(true); vibrationPattern = longArrayOf(0, 600, 400, 600, 400, 600)
+            setSound(null, null); enableVibration(false)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         })
     }
@@ -260,10 +266,25 @@ object Meds {
      */
     private fun postAlert(context: Context, slots: List<MedLogic.Slot>, loud: Boolean) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        if (slots.isEmpty()) { nm.cancel(ALERT_ID); return }
+        if (slots.isEmpty()) { MedRingService.quiet { nm.cancel(ALERT_ID) }; return }
+        val ring = loud && alertMode(context) == "RING"
+        val n = buildAlert(context, slots, ring) ?: return
+        if (ring) {
+            if (!MedRingService.start(context)) { Notifier.post(context, ALERT_ID, n); AlertSound.playOnce(context, alarm = true, soundUri(context)) }
+            return
+        }
+        // a quiet update also ends the ringing
+        MedRingService.quiet {
+            Notifier.post(context, ALERT_ID, n)
+            if (loud) AlertSound.notifyOnce(context, soundUri(context))
+        }
+    }
+
+    /** The alert notification for [slots]; [ring]: the ringing, full-screen kind. */
+    fun buildAlert(context: Context, slots: List<MedLogic.Slot>, ring: Boolean): android.app.Notification? {
+        if (slots.isEmpty()) return null
         ensureChannel(context)
         val fa = fa(context)
-        val ring = loud && alertMode(context) == "RING"
         val lines = slots.map { doseLine(it, fa) }
         val time = Dates.formatTime(slots.first().dose.at, zone(), if (fa) AppLanguage.FA else AppLanguage.EN)
         val title = if (slots.size == 1) (if (fa) "💊 وقت داروی ${slots[0].dose.med.name}" else "💊 Time for ${slots[0].dose.med.name}")
@@ -274,27 +295,27 @@ object Meds {
         val b = NotificationCompat.Builder(context, if (ring) CHANNEL_RING else CHANNEL).setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(title).setContentText(if (single != null) lines[0] else lines.joinToString("، ") { it.removePrefix("💊 ").substringBefore(" — ") })
             .setStyle(style).setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(if (ring) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
-            .setColor(0xFF12A594.toInt()).setColorized(ring).setContentIntent(openPage(context)).setAutoCancel(false).setOnlyAlertOnce(!loud)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        if (!loud) b.setSilent(true)
+            .setColor(0xFF12A594.toInt()).setColorized(ring).setContentIntent(openPage(context)).setAutoCancel(false).setOnlyAlertOnce(true).setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setOngoing(ring)
         if (ring) b.setFullScreenIntent(openPage(context), true)
         if (single != null) b.addAction(0, if (fa) "خوردم ✓" else "Taken ✓", action(context, ACTION_TAKE, single.dose.med, single.dose.at, 71_410))
         else b.addAction(0, if (fa) "همه رو خوردم ✓" else "Took them all ✓", groupAction(context, ACTION_TAKE, slots, 71_410))
         b.addAction(0, if (fa) "${Dates.digits(snoozeMin(context).toString(), AppLanguage.FA)} دقیقه بعد" else "In ${snoozeMin(context)} min", groupAction(context, ACTION_SNOOZE, slots, 71_411))
         if (single != null) b.addAction(0, if (fa) "رد کردن" else "Skip", action(context, ACTION_SKIP, single.dose.med, single.dose.at, 71_412))
         else b.addAction(0, if (fa) "تک‌تک…" else "One by one…", openPage(context))
-        val n = b.build()
-        if (ring) n.flags = n.flags or android.app.Notification.FLAG_INSISTENT
-        Notifier.post(context, ALERT_ID, n)
+        return b.build()
     }
+
+    /** Shows the doses that wait in a quiet notification (after the ringing timed out). */
+    fun showQuiet(context: Context) { if (enabled(context)) postAlert(context.applicationContext, waiting(context), loud = false) }
 
     /** Brings the alert up to date quietly (it stops ringing): after a dose was taken, skipped or put off. */
     fun refreshAlert(context: Context) {
         val app = context.applicationContext
-        if (!enabled(app)) { app.getSystemService(NotificationManager::class.java).cancel(ALERT_ID); return }
+        if (!enabled(app)) { MedRingService.quiet { app.getSystemService(NotificationManager::class.java).cancel(ALERT_ID) }; return }
         val nm = app.getSystemService(NotificationManager::class.java)
-        // only touch it when it is showing; otherwise a quiet one would appear before its time
-        if (nm.activeNotifications.none { it.id == ALERT_ID }) return
+        // only touch it when it is showing (or ringing); otherwise a quiet one would appear before its time
+        if (!MedRingService.ringing() && nm.activeNotifications.none { it.id == ALERT_ID }) return
         postAlert(app, waiting(app), loud = false)
     }
 

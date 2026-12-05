@@ -302,6 +302,7 @@ fun SettingsScreen(padding: PaddingValues, count: Int, permissionTick: Int, onBa
             }
         }
 
+        item { UpdateSettingsRow() }
         item {
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
             Text(t("یادیمو نسخهٔ ${n(version)}", "Yadimo $version"),
