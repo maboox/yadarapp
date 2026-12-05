@@ -14,8 +14,8 @@ android {
         applicationIdSuffix = ".plus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 76
-        versionName = "4.3.4"
+        versionCode = 77
+        versionName = "4.4.0"
     }
     // Test builds use one fixed, public key so each new APK installs over the previous one.
     // Store builds use the private Bazaar key from CI secrets (see .github/workflows/android.yml); when it is not
@@ -66,6 +66,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.github.cafebazaar.Poolakey:poolakey:2.2.0")
     implementation("com.github.cafebazaar:bazaarUpdater:1.2.0")
+    // the map of the location reminders (OpenStreetMap, no key)
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")

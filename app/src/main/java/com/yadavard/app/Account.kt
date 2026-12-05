@@ -342,6 +342,16 @@ object Account {
         call(context, "GET", "/api/yadar/weather?lat=$lat&lon=$lon", timeout = 15_000, auth = false)
     }
 
+    /** Places by name, in Persian (Neshan on the server, or OpenStreetMap); near [lat],[lng] when given. */
+    suspend fun geoSearch(context: Context, q: String, lat: Double?, lng: Double?): JSONObject = withContext(Dispatchers.IO) {
+        call(context, "GET", "/api/yadar/geo/search?q=" + Uri.encode(q) + (if (lat != null && lng != null) "&lat=$lat&lng=$lng" else ""), timeout = 15_000, auth = false)
+    }
+
+    /** The Persian address of a point. */
+    suspend fun geoReverse(context: Context, lat: Double, lng: Double): String = withContext(Dispatchers.IO) {
+        call(context, "GET", "/api/yadar/geo/reverse?lat=$lat&lng=$lng", timeout = 15_000, auth = false).optString("address")
+    }
+
     private fun afterCall(context: Context, res: JSONObject) {
         chargedTotal += res.optDouble("charged", 0.0)
         val current = _profile.value ?: return

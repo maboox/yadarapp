@@ -56,6 +56,7 @@ func configureApp(app core.App) error {
 		{Label: "/api/yadar/purchase", MaxRequests: 10, Duration: 60},
 		{Label: "/api/yadar/ai/", MaxRequests: 30, Duration: 60},
 		{Label: "/api/yadar/weather", MaxRequests: 20, Duration: 60},
+		{Label: "/api/yadar/geo/", MaxRequests: 30, Duration: 60},
 		{Label: "/api/yadar/yadimo", MaxRequests: 30, Duration: 60},
 		{Label: "/api/yadar/game", MaxRequests: 30, Duration: 60},
 		{Label: "/api/yadar/announcements", MaxRequests: 20, Duration: 60},

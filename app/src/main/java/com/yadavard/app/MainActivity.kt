@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
         Announce.schedule(this)
         Relations.schedule(this)
         Meds.schedule(this)
+        Places.ensureService(this)
         ScreenTime.ensureService(this)
         lifecycleScope.launch { Announce.check(this@MainActivity, inApp = true) }
         // If an alarm is still ringing, always give the user its screen so it can be stopped.
@@ -230,6 +231,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
     var showRelations by rememberSaveable { mutableStateOf(false) }
     var showMeds by rememberSaveable { mutableStateOf(false) }
     var showScreen by rememberSaveable { mutableStateOf(false) }
+    var showPlaces by rememberSaveable { mutableStateOf(false) }
     // an entry the assistant proposed, to correct in the money screen
     var financeDraft by remember { mutableStateOf<Txn?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -445,6 +447,7 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
                             Plugin.MEDS -> showMeds = true
                             Plugin.RELATIONS -> showRelations = true
                             Plugin.SCREEN -> showScreen = true
+                            Plugin.PLACES -> showPlaces = true
                             Plugin.GROUPS -> showGroups = true
                             Plugin.GAME -> tab = Tab.PROFILE
                         }
@@ -551,6 +554,9 @@ fun AppRoot(command: Intent?, consumed: () -> Unit) {
         // money opens over the home screen too
         AnimatedVisibility(showFinance, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
             FinanceScreen(financeDraft, onClose = { showFinance = false; financeDraft = null })
+        }
+        AnimatedVisibility(showPlaces, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
+            PlacesScreen(onClose = { showPlaces = false })
         }
         AnimatedVisibility(showScreen, enter = slideInVertically { it / 4 } + fadeIn(), exit = slideOutVertically { it / 4 } + fadeOut()) {
             ScreenTimeScreen(onClose = { showScreen = false })

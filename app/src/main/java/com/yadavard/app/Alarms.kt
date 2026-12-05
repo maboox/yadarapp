@@ -376,6 +376,7 @@ class BootReceiver : BroadcastReceiver() {
                 Relations.schedule(context)
                 Meds.fire(context)
                 ScreenTime.ensureService(context)
+                Places.ensureService(context)
             } finally { pending.finish() }
         }.start()
     }

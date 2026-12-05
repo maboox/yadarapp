@@ -22,6 +22,8 @@ func registerRoutes(se *core.ServeEvent) {
 	g.POST("/bazaar/claim", handleBazaarClaim)
 	g.POST("/bazaar/app-login", handleBazaarAppLogin)
 	g.GET("/weather", handleWeather)
+	g.GET("/geo/search", handleGeoSearch)
+	g.GET("/geo/reverse", handleGeoReverse)
 	g.GET("/announcements", handleAnnouncements)
 
 	auth := g.Group("")

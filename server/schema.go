@@ -146,6 +146,7 @@ func ensureSchema(app core.App) error {
 		addField(c, &core.NumberField{Name: "yadimo_price_basic", Help: "قیمت لوازم سادهٔ یادیمو (توکن)"})
 		addField(c, &core.NumberField{Name: "yadimo_price_special", Help: "قیمت لوازم ویژهٔ یادیمو (توکن)"})
 		addField(c, &core.NumberField{Name: "yadimo_price_costume", Help: "قیمت لباس شخصیت‌ها (توکن)"})
+		addField(c, &core.TextField{Name: "neshan_api_key", Max: 300, Help: "کلید API نشان (platform.neshan.org) برای جست‌وجو و نشانی فارسی مکان‌ها؛ خالی = OpenStreetMap"})
 	})
 	if err != nil {
 		return err
