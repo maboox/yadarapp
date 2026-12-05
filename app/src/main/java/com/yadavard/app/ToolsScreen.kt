@@ -43,7 +43,7 @@ fun ToolsScreen(padding: PaddingValues, now: Long, onOpen: (Plugin) -> Unit) {
         Tool(Plugin.RELATIONS, t("ارتباطات", "People"), Icons.Rounded.People, t("خبر گرفتن از آدم‌ها", "Keeping in touch")),
         Tool(Plugin.SCREEN, t("زمان صفحه", "Screen time"), Icons.Rounded.HourglassBottom, t("سقف برنامه‌ها", "App limits")),
         Tool(Plugin.GROUPS, t("گروه‌ها", "Groups"), Icons.Rounded.Groups, t("یادآوری مشترک", "Shared reminders")),
-        Tool(Plugin.PLACES, t("یادآور مکانی", "Places"), Icons.Rounded.Place, t("آزمایشی", "Experimental")),
+        Tool(Plugin.PLACES, t("یادآور مکانی", "Places"), Icons.Rounded.Place, t("وقتی رسیدی یا رفتی", "Arrive or leave")),
         Tool(Plugin.GAME, t("یادیمو و بازی", "Yadimo & game"), Icons.Rounded.Face, t("سطح، مأموریت، کمد", "Levels, missions, wardrobe")),
     ).filter { it.plugin != Plugin.PLACES || Places.labs(context) }
     val on = tools.filter { Plugins.enabled(context, it.plugin) }

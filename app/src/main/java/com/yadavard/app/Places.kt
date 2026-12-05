@@ -41,14 +41,15 @@ object Places {
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("places", Context.MODE_PRIVATE)
 
     /** The experimental switch (hidden menu): only then the feature shows at all. */
-    fun labs(context: Context) = prefs(context).getBoolean("labs", false)
+    /** No longer experimental: always shown (kept so older callers still compile). */
+    @Suppress("UNUSED_PARAMETER") fun labs(context: Context) = true
     fun setLabs(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("labs", on).apply()
         if (!on) setEnabled(context, false)
         Plugins.refresh()
     }
 
-    fun enabled(context: Context) = labs(context) && prefs(context).getBoolean("on", false)
+    fun enabled(context: Context) = prefs(context).getBoolean("on", false)
     fun setEnabled(context: Context, on: Boolean) { prefs(context).edit().putBoolean("on", on).apply(); tick++; ensureService(context) }
 
     /** How often to look: 0 = all the time (about every minute, with GPS), otherwise every so many minutes. */

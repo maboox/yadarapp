@@ -312,7 +312,6 @@ fun SettingsScreen(padding: PaddingValues, count: Int, permissionTick: Int, onBa
                 }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 48.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item { AnnounceCard() }
-                    item { LabsCard() }
                     item { AiCard(advancedUnlocked = true) }
                 }
             }

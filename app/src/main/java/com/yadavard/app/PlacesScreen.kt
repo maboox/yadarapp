@@ -67,7 +67,7 @@ fun PlacesScreen(onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                TopAppBar(title = { Text(t("یادآور مکانی (آزمایشی)", "Places (experimental)")) },
+                TopAppBar(title = { Text(t("یادآور مکانی", "Location reminders")) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
             },
@@ -354,23 +354,5 @@ private fun PlaceMap(lat: Double, lng: Double, radius: Int, moveTo: GeoPoint?, o
         })
         m.overlays.add(Marker(m).apply { position = center; setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM); setOnMarkerClickListener { _, _ -> true } })
         m.invalidate()
-    }
-}
-
-
-/** The admin's hidden menu: experimental features. */
-@Composable
-fun LabsCard() {
-    val context = LocalContext.current
-    var labs by remember { mutableStateOf(Places.labs(context)) }
-    SettingsCard(t("قابلیت‌های آزمایشی", "Experimental features"), Icons.Rounded.Science) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(t("یادآور مکانی", "Location reminders"), style = MaterialTheme.typography.bodyLarge)
-                Text(t("در «ابزارها» و «قابلیت‌ها» نشان داده شود.", "Show it in Tools and Features."), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(labs, { labs = it; Places.setLabs(context, it) })
-        }
     }
 }
