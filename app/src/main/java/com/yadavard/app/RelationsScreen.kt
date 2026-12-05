@@ -138,7 +138,7 @@ fun RelationsScreen(onClose: () -> Unit) {
     if (showContacts) ContactsDialog(levels, onDismiss = { showContacts = false })
     if (showBulk) BulkAddDialog(levels, onDismiss = { showBulk = false })
     if (showLevels) RelationsLevelsDialog { showLevels = false }
-    if (showSettings) PluginSettingsDialog(t("ارتباطات", "relationships"), { showSettings = false }) { RelationsSettings() }
+    if (showSettings) PluginSettingsDialog(t("ارتباطات", "relationships"), Plugin.RELATIONS, { showSettings = false }, onClose) { RelationsSettings() }
 }
 
 @Composable

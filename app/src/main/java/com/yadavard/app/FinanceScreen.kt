@@ -161,7 +161,7 @@ fun FinanceScreen(initialDraft: Txn?, onClose: () -> Unit) {
         }
     }
 
-    if (showSettings) PluginSettingsDialog(t("دخل و خرج", "money"), { showSettings = false }) { FinanceCategoriesEditor() }
+    if (showSettings) PluginSettingsDialog(t("دخل و خرج", "money"), Plugin.FINANCE, { showSettings = false }, onClose) { FinanceCategoriesEditor() }
     editing?.let { tx ->
         TxnDialog(tx, onDismiss = { editing = null }, onSave = { saved ->
             editing = null

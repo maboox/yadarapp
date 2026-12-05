@@ -210,10 +210,28 @@ fun FinanceCategoriesEditor() {
 
 /** A feature's own settings, opened from the gear inside the feature (not from the main settings). */
 @Composable
-fun PluginSettingsDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun PluginSettingsDialog(title: String, plugin: Plugin, onDismiss: () -> Unit, onTurnedOff: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val context = LocalContext.current
+    var confirm by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(t("تنظیمات $title", "$title settings")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                content()
+                HorizontalDivider()
+                // switching the feature off from inside it (its data stays; it can be switched on again in Tools)
+                if (!confirm) TextButton(onClick = { confirm = true }) {
+                    Text(t("خاموش کردن این قابلیت", "Turn this feature off"), color = MaterialTheme.colorScheme.error)
+                } else {
+                    Text(t("خاموش شود؟ اطلاعاتش پاک نمی‌شود و هر وقت بخواهی از «ابزارها» دوباره روشنش می‌کنی.",
+                        "Turn it off? Its data stays, and you can switch it on again in Tools."), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { Plugins.setEnabled(context, plugin, false); onDismiss(); onTurnedOff() }) {
+                            Text(t("خاموش کن", "Turn off"), color = MaterialTheme.colorScheme.error)
+                        }
+                        TextButton(onClick = { confirm = false }) { Text(t("نه", "No")) }
+                    }
+                }
+            }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(t("بستن", "Close")) } })
 }

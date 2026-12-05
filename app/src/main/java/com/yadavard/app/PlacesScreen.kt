@@ -60,6 +60,7 @@ fun PlacesScreen(onClose: () -> Unit) {
     val hasLoc = remember(refresh) { Places.hasLocation(context) }
     val hasBg = remember(refresh) { Places.hasBackground(context) }
     var editing by remember { mutableStateOf<PlaceAlert?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
     val fa = AppDisplay.language == AppLanguage.FA
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++; Places.ensureService(context) }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++; Places.ensureService(context) }
@@ -69,6 +70,7 @@ fun PlacesScreen(onClose: () -> Unit) {
             topBar = {
                 TopAppBar(title = { Text(t("یادآور مکانی", "Location reminders")) },
                     navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, t("بستن", "Close")) } },
+                    actions = { IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, t("تنظیمات", "Settings")) } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background))
             },
             floatingActionButton = {
@@ -122,6 +124,9 @@ fun PlacesScreen(onClose: () -> Unit) {
                 }
             }
         }
+    }
+    if (showSettings) PluginSettingsDialog(t("یادآور مکانی", "location reminders"), Plugin.PLACES, { showSettings = false }, onClose) {
+        Text(t("«هر چند وقت جایت را نگاه کنم» در همین صفحه است.", "How often to check is on this screen."), style = MaterialTheme.typography.bodySmall)
     }
     editing?.let { a -> PlaceEditor(a, onDismiss = { editing = null }, onSave = { Places.save(context, it); editing = null },
         onDelete = { Places.delete(context, a); editing = null }) }

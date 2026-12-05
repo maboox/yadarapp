@@ -141,7 +141,7 @@ fun ScreenTimeScreen(onClose: () -> Unit) {
             onSave = { saved -> editing = null; ScreenTime.saveLimits(context, limits.filter { it.pkg != saved.pkg } + saved) },
             onDelete = { editing = null; ScreenTime.saveLimits(context, limits.filter { it.pkg != l.pkg }) })
     }
-    if (showSettings) PluginSettingsDialog(t("زمان صفحه", "screen time"), { showSettings = false }) { ScreenTimeSettings() }
+    if (showSettings) PluginSettingsDialog(t("زمان صفحه", "screen time"), Plugin.SCREEN, { showSettings = false }, onClose) { ScreenTimeSettings() }
     if (picking) AppPickerDialog(onDismiss = { picking = false }) { pkg, label -> picking = false; editing = limits.firstOrNull { it.pkg == pkg } ?: AppLimit(pkg, label, 30) }
 }
 

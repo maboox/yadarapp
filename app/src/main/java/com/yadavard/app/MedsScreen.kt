@@ -142,7 +142,7 @@ fun MedsScreen(onClose: () -> Unit) {
             onUndo = { actionsFor = null; s.log?.let { Meds.undo(context, it) } },
             onEdit = { actionsFor = null; editing = s.dose.med })
     }
-    if (showSettings) PluginSettingsDialog(t("دارو", "medicine"), { showSettings = false }) { MedsSettings() }
+    if (showSettings) PluginSettingsDialog(t("دارو", "medicine"), Plugin.MEDS, { showSettings = false }, onClose) { MedsSettings() }
     editing?.let { m -> MedEditDialog(m, onDismiss = { editing = null }, onSave = { saved -> editing = null; Meds.save(context, saved) },
         onDelete = { editing = null; Meds.delete(context, m) }) }
 }
